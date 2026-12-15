@@ -425,7 +425,11 @@ output{color:#c63e61;font-weight:750}
 
   // 화면 크기, 주소 표시줄, 숨쉬기 애니메이션까지 적용된 SVG 좌표로 판정한다.
   function localPoint(node, e) {
-    return new DOMPoint(e.clientX,e.clientY).matrixTransform(node.getScreenCTM().inverse());
+    // 구버전 Chrome의 isPointInFill은 DOMPoint 대신 SVGPoint만 받는다.
+    const point = node.ownerSVGElement.createSVGPoint();
+    point.x = e.clientX;
+    point.y = e.clientY;
+    return point.matrixTransform(node.getScreenCTM().inverse());
   }
   function coords(e) { return localPoint($('headZones'),e); }
   function inHair(p) { return $('hairZone').isPointInFill(p); }
