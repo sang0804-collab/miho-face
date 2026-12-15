@@ -1,0 +1,825 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="theme-color" content="#080608">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Crect%20width%3D%22100%22%20height%3D%22100%22%20rx%3D%2222%22%20fill%3D%22%230c0609%22%2F%3E%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2241%22%20fill%3D%22none%22%20stroke%3D%22%23f7d8ab%22%20stroke-width%3D%223%22%2F%3E%3Cpath%20d%3D%22M50%2078C-9%2034%2035%2010%2050%2036C68%2011%20106%2038%2050%2078Z%22%20fill%3D%22%23C91F37%22%20stroke%3D%22%23fc6570%22%20stroke-width%3D%222%22%2F%3E%3Cellipse%20cx%3D%2235%22%20cy%3D%2237%22%20rx%3D%227%22%20ry%3D%224%22%20transform%3D%22rotate(-35%2035%2037)%22%20fill%3D%22%23ffddca%22%2F%3E%3C%2Fsvg%3E">
+<title>미호</title>
+<style>
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+:root{font-family:system-ui,"Noto Sans KR",sans-serif;color:#602e43;background:#080608;--rose:#ed607d;--pearl:#080608}
+html,body,#scene{width:100%;height:100%;margin:0;overflow:hidden;user-select:none;overscroll-behavior:none}
+#scene{position:relative;isolation:isolate;touch-action:none;background:#080608;--size:min(98vw,71vh)}
+button,input{cursor:pointer;touch-action:manipulation}
+button{border:none;color:inherit;font:inherit;font-weight:700;background:none;padding:0}
+button:active{transform:scale(.95)}
+button:focus-visible,#character:focus-visible{outline:3px solid #a33b64;outline-offset:1px}
+.sky{position:absolute;width:100%;height:100%;pointer-events:none}
+.sky use[href="#s"]{animation:twinkle 3.7s ease-in-out infinite alternate}
+.sky use:nth-of-type(even){animation-delay:-2s}
+@keyframes twinkle{from{opacity:.32}to{opacity:1}}
+header{display:flex;align-items:center;justify-content:space-between;padding:clamp(12px,3.4vh,36px) clamp(18px,5.6vw,46px);position:relative;z-index:3;pointer-events:none}
+.logo{width:clamp(80px,24vw,125px);color:#fffcf5;stroke-width:18;filter:drop-shadow(0 2px 1px #ab4a6e25)}
+.ink{color:#e95c79;stroke-width:9}
+#gear,#close{display:grid;place-items:center;border-radius:50%;height:46px;width:46px;background:#fffaf1ed;color:#985165;box-shadow:0 4px 0 #c96a8129,inset 0 -3px #ffe3d9;pointer-events:auto}
+#gear svg{width:25px;height:25px}
+#character{position:absolute;width:var(--size);height:calc(var(--size)*1.125);left:50%;transform:translateX(-50%);bottom:max(19%,calc(49% - var(--size)*.5625));touch-action:none;cursor:pointer}
+#portrait{display:block;width:100%;height:100%;overflow:visible;pointer-events:none}
+#head{transform-origin:400px 630px;animation:breathe 4s ease-in-out infinite}
+@keyframes breathe{50%{transform:translateY(-8px) rotate(-.7deg)}}
+.expression{display:none}
+[data-mood=normal] #normal,[data-mood=smile] #smile,[data-mood=crescent] #crescent,[data-mood=dizzy] #dizzy{display:inline}
+#open-eyes{transform-origin:0 0;animation:blink 5.5s ease infinite}
+@keyframes blink{0%,35%,39%,90%,94%,100%{transform:scaleY(1)}37%,92%{transform:scaleY(.055)}}
+#spin-left{transform-origin:0 0;animation:spin .62s linear infinite}
+#spin-right{transform-origin:0 0;animation:spin .62s linear infinite reverse}
+@keyframes spin{to{transform:rotate(360deg)}}
+[data-mood=dizzy] #head{animation:wobble .65s ease-in-out alternate infinite}
+@keyframes wobble{from{transform:rotate(-4deg)}to{transform:rotate(4deg)}}
+[data-mood=smile] #head{animation:smile .5s ease-out both}
+@keyframes smile{40%{transform:translateY(-21px) rotate(4deg)}to{transform:translateY(-7px) rotate(2deg)}}
+#hair-left{transform-origin:458px 704px}
+#hair-right{transform-origin:1220px 804px}
+#bangs-left{transform-origin:846px 326px}
+#bangs-right{transform-origin:979px 345px}
+#hair-left,#hair-right,#bangs-left,#bangs-right{transition:transform .65s cubic-bezier(.3,1.7,.4,1)}
+
+.tousled{transform:translate(calc(var(--dx)*4.6),calc(var(--dy)*4.6)) rotate(calc(var(--tilt)*.68));transition-duration:.24s!important}
+#cheeks{opacity:.75;transition:opacity .16s}
+[data-mood=crescent] #cheeks{opacity:1}
+[data-mood=smile] #cheeks{opacity:.86}
+[data-mood=dizzy] #cheeks{opacity:.21}
+[data-mood=dizzy] #eyebrows{display:none}
+.whisp{transform-box:fill-box;transform-origin:50% 100%;transform:scaleY(0);opacity:0;transition:transform .23s,opacity .18s}
+.loose{opacity:0;transform-box:fill-box;transform-origin:50% 0;transform:scaleY(.4);transition:opacity .2s,transform .3s}
+.tousled .loose{opacity:1;transform:scaleY(1.15)}
+.tousled .whisp{animation:ruffle .4s ease-in-out infinite alternate;opacity:1}
+@keyframes ruffle{from{transform:scaleY(.82) rotate(-6deg)}to{transform:scaleY(1.05) rotate(6deg)}}
+#sparkles{position:absolute;inset:0;pointer-events:none}
+.puff{position:absolute;color:#f95778;font-size:clamp(22px,7vw,44px);text-shadow:0 2px 0 white,0 0 8px #fff;animation:pop 1.1s ease-out both}
+@keyframes pop{0%{opacity:0;transform:translate(-50%,-10%) scale(.3)}30%{opacity:1}100%{opacity:0;transform:translate(-50%,-290%) scale(1.15) rotate(16deg)}}
+footer{position:absolute;inset:auto 0 0;height:17%;background:var(--pearl);pointer-events:none}
+.message{text-align:center;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:1.3vh;height:93%}
+h1{display:flex;align-items:center;justify-content:center;gap:8px;font-size:clamp(19px,min(6.5vw,3.5vh),34px);font-weight:850;letter-spacing:-.045em;margin:0;line-height:1.25}
+h1 svg{width:1em}
+.hint{font-size:clamp(13px,min(3.9vw,2vh),19px);font-weight:550;letter-spacing:-.025em;color:#a36365;display:flex;align-items:center;gap:6px}
+.hint svg{width:1.3em;color:#e86c7f}
+[hidden]{display:none!important}
+#shade{position:fixed;inset:0;background:#52233963;z-index:10;display:grid;grid-template-rows:minmax(0,1fr);place-items:center;padding:14px}
+section{width:min(100%,415px);min-height:0;max-height:100%;overflow:auto;overscroll-behavior:contain;background:#fffbf5;border-radius:28px;padding:18px 23px 24px;box-shadow:0 14px 60px #55162f44;letter-spacing:-.02em}
+.row,.actions{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.row{min-height:41px;font-size:15px;font-weight:650}
+h2,h3{margin:0;font-weight:800}
+h2{font-size:22px}
+h3{font-size:18px}
+#close{font-size:29px;width:40px;height:40px;line-height:1;box-shadow:none;background:#ffebe9}
+section>.row:first-child{margin-bottom:12px}
+p{margin:2px 0 8px;color:#895765;font-size:13px;line-height:1.55;word-break:keep-all;font-weight:450}
+hr{border:0;border-top:1px solid #f3dcd9;margin:16px 0}
+input[type=checkbox]{appearance:none;background:#e3d6d6;width:46px;height:27px;border-radius:16px;padding:3px;margin:0;transition:background .2s}
+input[type=checkbox]:before{content:"";display:block;width:21px;height:21px;border-radius:50%;background:white;box-shadow:0 1px 3px #99334a3d;transition:transform .2s}
+input:checked{background:var(--rose)}
+input:checked:before{transform:translateX(19px)}
+input[type=range]{display:block;width:100%;margin:0;height:25px;accent-color:var(--rose);touch-action:pan-y}
+output{color:#c63e61;font-weight:750}
+.sensor p{margin:7px 0}
+#enable{background:#ffebe9;border-radius:16px;font-size:13px;padding:8px 12px;flex:none;color:#aa3351}
+.actions{margin-top:20px}
+.actions button{font-size:15px;border-radius:17px;background:#fbe7e6;color:#973c55;flex:1;height:46px}
+#done{color:white;background:#d44265}
+.eco #head,.eco .sky use,.paused #head,.paused #open-eyes,.paused .sky use{animation:none}
+.eco #open-eyes{animation-duration:8s}
+@media (orientation:landscape){#scene{--size:70vh}header{padding:12px 20px}.message{gap:1px}h1{font-size:17px}.hint{font-size:12px}.logo{width:80px}}
+.actions.more{margin-top:10px}
+.more button{color:#a73d5c;background:none;font-size:14px;height:34px;text-decoration:underline;text-underline-offset:4px}
+.more+.actions,.actions:last-child{margin-top:12px}
+#scene{background:radial-gradient(ellipse 58% 45% at 50% 53%,#430d1c 0%,#1c080f 65%,#080608 100%)}
+#orbit{display:none}
+[data-mood=dizzy] #orbit{display:block;transform-origin:280px 80px;animation:drift .75s infinite alternate ease-in-out}
+@keyframes drift{to{transform:translate(-16px,-14px) rotate(-12deg)}}
+footer{color:#ffeedc;background:linear-gradient(transparent,#080608 16%)}
+.hint{color:#ecc5bb}
+#gear{color:#ffddbe;background:#28171d;box-shadow:none;border:1px solid #eccba760}
+.logo{color:#5d1123;stroke-width:15;filter:none}
+.ink{color:#ffe2c2}
+#sparkles .puff{text-shadow:0 0 6px #fff6}
+
+#gear:after{content:"";position:absolute;inset:-3px}
+#gear{position:relative}
+@media (min-aspect-ratio:3/4){.sky{left:50%;width:min(100%,82vh);transform:translateX(-50%);mask-image:linear-gradient(90deg,transparent,#000 14%,#000 86%,transparent)}}
+
+</style>
+</head>
+<body>
+<main id="scene" data-mood="normal">
+ <svg class="sky" aria-hidden="true" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 400 800" preserveAspectRatio="none">
+ <defs>
+  <path id="s" d="M0-13Q2-2 10 0Q2 2 0 13Q-2 2-10 0Q-2-2 0-13" fill="#fffbe2"/>
+ </defs>
+ <g fill="#f8dab6">
+  <circle cx="131" cy="87" r="1.5"/><circle cx="292" cy="127" r="2"/><circle cx="305" cy="51" r="1"/>
+  <circle cx="20" cy="544" r="1.7"/><circle cx="376" cy="470" r="2"/><circle cx="26" cy="295" r="1.5"/>
+ </g>
+ <use href="#s" x="242" y="66"/><use href="#s" x="340" y="200"/>
+ <use href="#s" x="92" y="183"/><use href="#s" x="375" y="577"/>
+  <use href="#s" x="50" y="143"/><use href="#s" x="183" y="127"/><use href="#s" x="367" y="107"/>
+ <use href="#s" x="18" y="352"/><use href="#s" x="376" y="434"/>
+ <g fill="#fffbec"><circle cx="28" cy="97" r="3"/><circle cx="156" cy="45" r="3"/><circle cx="217" cy="154" r="4"/><circle cx="327" cy="150" r="3"/><circle cx="91" cy="201" r="3"/><circle cx="248" cy="77" r="2.5"/><circle cx="348" cy="98" r="2.5"/><circle cx="78" cy="117" r="2.5"/><circle cx="381" cy="316" r="4"/></g>
+</svg>
+
+ <header>
+  <svg class="logo" role="img" aria-label="Miho" viewBox="0 0 164 68">
+   <g fill="none" stroke="currentColor" stroke-width="inherit" stroke-linecap="round" stroke-linejoin="round" id="letters">
+    <path d="M11 53Q14 32 22 16Q24 10 27 19L33 43L53 16Q58 11 56 22L53 53M73 32L69 47Q67 59 82 49M88 53L100 13M91 46Q113 15 110 41Q104 62 122 48M139 30C121 24 114 55 130 55C146 55 149 31 139 30Z"/>
+   </g>
+   <use href="#letters" class="ink"/>
+   <path d="M76 22Q59 13 71 10Q76 9 77 14Q83 6 87 12Q90 17 76 22" fill="#f86680"/>
+   <path d="M150 10Q151 20 160 21Q151 23 149 32Q148 23 139 22Q149 19 150 10" fill="#fff8c9"/>
+  </svg>
+  <button id="gear" aria-haspopup="dialog" aria-label="설정 열기">
+   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round">
+    <path d="M10 2h4l.7 2.5 2 .9 2.4-1.1 2.3 3.4-1.8 2 .2 2.5 2 1.6-1.5 3.8-2.7-.3-1.8 1.6-.1 2.4-4 .7-1.2-2.3-2.3-.6L6 20.4l-2.8-3 1.4-2.3L4 13l-2-1.4.7-4 2.6-.2L7 5.7l-.1-2.3Z"/>
+    <circle cx="12" cy="12" r="3.6"/>
+   </svg>
+  </button>
+ </header>
+ <div id="character" role="button" aria-label="미호 얼굴, 누르면 웃어요" tabindex="0">
+
+  <svg id="portrait" viewBox="0 0 800 900" aria-hidden="true">
+   <defs>
+    <!-- 1600 × 1600 아바타 기준. 모발 기본색과 명암, 분홍빛 반사광 -->
+    <linearGradient id="scarlet" gradientUnits="userSpaceOnUse" x1="770" y1="-30" x2="750" y2="1320">
+     <stop stop-color="#b2112c"/><stop offset=".23" stop-color="#C91F37"/>
+     <stop offset=".37" stop-color="#d42437"/><stop offset=".59" stop-color="#C91F37"/>
+     <stop offset=".82" stop-color="#ad102a"/><stop offset="1" stop-color="#e12a3c"/>
+    </linearGradient>
+    <linearGradient id="crimson" x1=".05" y1=".3" x2=".98" y2=".55">
+     <stop stop-color="#db253a"/><stop offset=".32" stop-color="#C91F37"/><stop offset=".7" stop-color="#ae102d"/><stop offset="1" stop-color="#6c041b"/>
+    </linearGradient>
+    <linearGradient id="waves" gradientUnits="userSpaceOnUse" x1="810" y1="640" x2="810" y2="1620">
+     <stop stop-color="#8c081f"/><stop offset=".39" stop-color="#C91F37"/><stop offset=".7" stop-color="#aa0a28"/><stop offset="1" stop-color="#71051d"/>
+    </linearGradient>
+    <radialGradient id="skin" cx=".5" cy=".64" r=".57">
+     <stop stop-color="#fff4e3"/><stop offset=".68" stop-color="#ffefdd"/><stop offset=".92" stop-color="#ffdac7"/><stop offset="1" stop-color="#f9b5a4"/>
+    </radialGradient>
+    <radialGradient id="cheekColor">
+     <stop stop-color="#ff817e" stop-opacity=".92"/><stop offset=".52" stop-color="#ff8d89" stop-opacity=".61"/><stop offset="1" stop-color="#ff958c" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="coolCheek">
+     <stop stop-color="#a0a9d5" stop-opacity=".72"/><stop offset="1" stop-color="#c8cfec" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="lipTint" x2="0" y2="1">
+     <stop stop-color="#d4495c"/><stop offset="1" stop-color="#ffbac0"/>
+    </linearGradient>
+    <linearGradient id="whiteEye" x2="0" y2="1">
+     <stop stop-color="#cb978d"/><stop offset=".42" stop-color="#fff9f2"/><stop offset="1" stop-color="#fffffc"/>
+    </linearGradient>
+    <linearGradient id="amber" x2="0" y2="1">
+     <stop stop-color="#2e0d09"/><stop offset=".35" stop-color="#581809"/><stop offset=".64" stop-color="#923008"/>
+     <stop offset=".82" stop-color="#d96411"/><stop offset="1" stop-color="#ffc555"/>
+    </linearGradient>
+    <linearGradient id="yarn" x1=".05" y1=".45" x2=".94" y2=".48">
+     <stop stop-color="#d8b893"/><stop offset=".2" stop-color="#fff1d5"/><stop offset=".46" stop-color="#fff5df"/>
+     <stop offset=".8" stop-color="#f7e9cf"/><stop offset="1" stop-color="#c6a17e"/>
+    </linearGradient>
+    <pattern id="cable" width="89" height="104" patternUnits="userSpaceOnUse" patternTransform="rotate(3)">
+     <path d="M4 0V104M79 0V104" fill="none" stroke="#b89a74" stroke-width="3.3" opacity=".6"/>
+     <path d="M10 0V104M84 0V104" fill="none" stroke="#fffcf0" stroke-width="4.5" opacity=".76"/>
+     <g stroke-linecap="round" fill="none">
+      <path d="M26 -12C26 13 31 32 46 47S61 75 61 112M61-12C61 16 53 33 40 45S26 73 26 112" stroke="#bc956f" stroke-opacity=".5" stroke-width="22"/>
+      <path d="M26 -12C26 13 31 32 46 47S61 75 61 112M61-12C61 16 53 33 40 45S26 73 26 112" stroke="#fff2d8" stroke-width="15"/>
+      <path d="M29 17C34 40 53 47 58 69" stroke="#ba946a" stroke-opacity=".68" stroke-width="22"/>
+      <path d="M27 9C29 43 59 44 60 81" stroke="#fff2d8" stroke-width="16"/>
+      <path d="M21 9C23 37 43 50 52 65M53 11L48 30M20 91L24 70" stroke="#fffdf2" stroke-width="4"/>
+      <path d="M19 0L27 9M54 0L62 9M18 91L25 98M53 91L60 98" stroke="#c5a682" stroke-width="2"/>
+     </g>
+    </pattern>
+    <pattern id="sleeveCable" href="#cable" patternTransform="rotate(10) scale(.8)"/>
+    <linearGradient id="ruby" x1=".15" y1=".08" x2=".82" y2=".92">
+     <stop stop-color="#ff5b72"/><stop offset=".24" stop-color="#ee103b"/><stop offset=".6" stop-color="#c80322"/><stop offset="1" stop-color="#760119"/>
+    </linearGradient>
+    <g id="blush">
+     <ellipse rx="142" ry="88" fill="url(#cheekColor)"/>
+     <path d="M-65 -21L-74 19M-40 -25L-50 25M-15 -23L-23 30M11 -25L5 28M37 -20L32 26M61 -15L58 22" fill="none" stroke="#e76867" stroke-linecap="round" stroke-width="4.75" opacity=".64"/>
+     <ellipse cx="-78" cy="-20" rx="9" ry="5" fill="#fffdf0"/>
+    </g>
+    <g id="openEye">
+     <path fill="url(#whiteEye)" d="M-113 8C-92-140 78-142 108-12Q132 89 21 101Q-96 113-113 8"/>
+     <ellipse cx="10" cy="9" rx="82" ry="91" fill="url(#amber)" stroke="#4b160c" stroke-width="8"/>
+     <ellipse cx="12" cy="-9" rx="43" ry="58" fill="#360e09"/>
+     <path fill="#dc6411" d="M-64 32Q-58 52-36 57L-40 39Q4 75 49 41L43 59Q72 51 86 20Q79 86 14 98Q-45 92-64 32"/>
+     <path fill="#ffb342" d="M-52 65Q-30 79-21 71Q-10 61 4 64Q14 70 25 63Q38 55 49 67L68 57Q50 92 13 97Q-31 96-52 65"/>
+     <path fill="#ffe599" d="M-32 84Q-3 86 2 79Q16 84 46 80Q16 105-32 84"/>
+     <path fill="#290d0a" d="M-105 35Q-112 14-137-9L-113-7Q-127-20-140-49Q-113-30-93-49Q-89-61-88-80L-74-63C-30-118 87-119 107-7C86-94-67-103-105 35Z"/>
+     <path fill="#733429" d="M-95-27Q-37-137 73-68Q-14-116-95-27M-71-101Q-14-152 54-115Q-18-143-71-101"/>
+     <g fill="#fffff8">
+      <circle cx="-24" cy="-29" r="23.5"/><circle cx="49" cy="-32" r="11"/>
+      <ellipse cx="-44" cy="45" rx="10" ry="7"/><circle cx="33" cy="64" r="6"/>
+      <circle cx="61" cy="27" r="5"/>
+     </g>
+    </g>
+    <g id="happyEye">
+     <path fill="#35100e" d="M-120 15L-140 1L-116 0L-132-24Q-105-14-89-36C-28-100 82-83 105-9Q111 6 95 1C27-41-43-25-98 32L-130 23Z"/>
+     <path fill="#763126" d="M-85-61Q-27-124 65-72Q-22-111-85-61"/>
+     <path fill="#67211d" d="M-82-15Q-13-90 73-27Q-10-73-82-15"/>
+    </g>
+    <g id="swirl" stroke-linecap="round">
+     <circle r="98" fill="#fff5de"/>
+     <path d="M0 0C16-24 35 12 10 26C-33 50-63-17-23-41C42-81 98 14 37 59C-42 119-129 1-53-76C15-139 123-64 93 29" fill="none" stroke="#763e17" stroke-width="18"/>
+    </g>
+    <clipPath id="portrait-window"><circle cx="400" cy="455" r="381"/></clipPath>
+    <radialGradient id="glow" cx=".55" cy=".25" r=".81">
+     <stop stop-color="#fff6df"/><stop offset=".73" stop-color="#ffedc8"/><stop offset="1" stop-color="#fbd799"/>
+    </radialGradient>
+    <linearGradient id="rim" x1="0" y1="0" x2=".82" y2=".8">
+     <stop stop-color="#ffda96"/><stop offset=".42" stop-color="#fff6da"/><stop offset=".65" stop-color="#edb886"/><stop offset="1" stop-color="#ffebbd"/>
+    </linearGradient>
+   </defs>
+   <circle cx="400" cy="455" r="397" fill="url(#rim)"/>
+   <circle cx="400" cy="455" r="385" fill="#3c1515"/>
+   <circle cx="400" cy="455" r="381" fill="url(#glow)"/>
+   <g clip-path="url(#portrait-window)">
+    <!-- 큰 뒤 웨이브 / 어깨와 목걸이. 아바타 좌표를 사용한다. -->
+    <g transform="translate(400 455) scale(.423) translate(-800 -788)" stroke-linejoin="round" stroke-linecap="round">
+     <g id="long-waves" stroke="#210511" stroke-width="12">
+      <path fill="#61091b" d="M366 678Q361 21 881 26Q1436 86 1447 716L1405 1324L1563 1735H140Q134 1401 366 678Z"/>
+      <!-- 왼쪽 바깥쪽 S자 웨이브 -->
+      <path fill="url(#waves)" d="M383 548C291 927 208 914 125 1039C79 1107 77 1204 160 1267C82 1301 110 1422 15 1286Q-22 1428 113 1412C122 1510 206 1510 182 1618L242 1744L473 1739L567 1156L489 629Z"/>
+      <path fill="#fff1d7" stroke="none" d="M294 1007C235 1059 104 1064 169 1210Q248 1142 294 1007Z"/>
+      <path fill="#820b22" d="M374 685C365 964 253 939 169 1037C89 1118 148 1213 168 1212C91 1130 189 1066 247 1034Q346 994 403 863"/>
+      <path fill="url(#crimson)" d="M400 770Q368 1022 168 1211C23 1342 112 1501 173 1528Q208 1546 175 1661L322 1751C168 1474 499 1214 458 946Z"/>
+      <path fill="#66071c" stroke="none" d="M348 988Q328 1103 214 1239Q120 1372 205 1540Q148 1359 277 1247Q225 1343 266 1446Q248 1327 333 1246L413 1015Q352 1141 278 1184Z"/>
+      <path fill="#f05469" stroke="none" d="M107 1340C125 1228 242 1200 301 1073C262 1198 153 1224 107 1340M128 1154Q119 1067 215 990Q106 1059 100 1127ZM75 1394Q21 1381 21 1334Q17 1397 90 1404Z"/>
+      <path fill="none" stroke="#70051e" stroke-width="5" d="M396 763Q168 1012 124 884M302 1007Q140 1086 173 1225"/>
+      <!-- 오른쪽 길게 풀린 웨이브 -->
+      <path fill="url(#waves)" d="M1324 567Q1473 636 1458 979C1403 1288 1524 1322 1580 1411Q1649 1541 1542 1631L1517 1787L1003 1791Q1282 1288 1195 954Z"/>
+      <path fill="#fff0d3" stroke="none" d="M1437 1243Q1460 1322 1532 1437Q1579 1498 1530 1566Q1400 1435 1437 1243Z"/>
+      <path fill="url(#crimson)" d="M1401 589C1492 826 1316 1022 1473 1245C1554 1350 1682 1458 1542 1618C1605 1433 1424 1417 1371 1239Q1298 1009 1401 589Z"/>
+      <path fill="#78041a" stroke="none" d="M1305 1089Q1296 1372 1420 1492Q1292 1402 1270 1309Q1272 1471 1360 1574L1539 1732Q1374 1467 1343 1212Z"/>
+      <path fill="#f54b60" stroke="none" d="M1435 1028Q1383 1207 1581 1403L1515 1309Q1427 1228 1435 1028ZM1503 1362L1512 1395L1544 1422L1532 1394ZM1451 1503L1472 1506L1491 1546Z"/>
+      <path fill="none" stroke="#6b0921" stroke-width="5" d="M1408 1058C1493 1143 1590 1318 1487 1390M1278 1132Q1254 1433 1370 1524"/>
+     </g>
+     <!-- 아이보리 케이블 니트 -->
+     <g id="body">
+      <path fill="#f4ac8c" stroke="#260912" stroke-width="13" d="M682 1180L680 1321L766 1393L903 1310L895 1166Z"/>
+      <path id="sweater" fill="url(#yarn)" stroke="#291019" stroke-width="13" d="M375 1760Q392 1610 422 1394Q456 1194 626 1226Q688 1235 707 1289Q752 1374 873 1286L1013 1243Q1160 1254 1158 1480L1205 1756Z"/>
+      <path fill="url(#sleeveCable)" d="M380 1760Q390 1595 430 1394Q459 1203 616 1232L696 1329L952 1266Q1155 1228 1150 1480L1186 1756Z"/>
+      <path fill="#ae8863" opacity=".6" d="M448 1322Q474 1504 531 1462Q518 1558 481 1630L643 1731L1027 1710Q966 1464 1025 1333Q974 1368 951 1425Q893 1442 848 1415L617 1286L520 1291Q573 1410 533 1473Q448 1367 448 1322"/>
+      <path fill="url(#yarn)" d="M506 1267Q575 1435 534 1528L521 1770H994Q927 1546 1018 1309Q1018 1232 895 1242L637 1223Q549 1204 506 1267"/>
+      <path fill="url(#cable)" d="M508 1267Q575 1435 534 1528L521 1770H994Q927 1546 1018 1309Q1018 1232 895 1242L637 1223Q549 1204 508 1267"/>
+      <path fill="#532e24" d="M507 1279Q584 1418 545 1573L530 1697Q528 1582 540 1504Q563 1434 507 1279M1020 1304Q947 1411 958 1518L974 1689Q987 1633 975 1544Q955 1451 1020 1304"/>
+      <path fill="#b18a6c" opacity=".48" d="M531 1241Q753 1354 1101 1275Q1040 1250 972 1373Q823 1473 673 1404Q628 1377 588 1288Z"/>
+      <path fill="url(#yarn)" stroke="#60412d" stroke-width="8" d="M617 1227Q661 1194 690 1249Q717 1369 864 1300Q941 1237 981 1246Q906 1415 771 1414Q642 1417 617 1227Z"/>
+      <path fill="#b39272" opacity=".5" d="M623 1229Q711 1246 707 1286Q752 1362 883 1281L981 1246L927 1315Q772 1450 644 1324Z"/>
+      <path d="M627 1267L675 1246M641 1310L686 1280M670 1355L704 1304M713 1392L734 1329M760 1409L765 1341M807 1404L803 1338M858 1384L840 1320M901 1353L877 1302M937 1314L906 1283" stroke="#b79875" stroke-width="6" fill="none"/>
+      <path d="M683 1245Q717 1377 885 1281" fill="none" stroke="#341412" stroke-width="11"/>
+      <!-- 짧은 금색 사슬과 금테 하트 -->
+      <g id="necklace" transform="translate(750 1450) scale(1.09) translate(-750 -1450)">
+       <path id="chain-line" d="M677 1234Q686 1432 750 1460Q809 1438 884 1267" fill="none" stroke="#5e3016" stroke-width="13"/>
+       <path d="M677 1234Q686 1432 750 1460Q809 1438 884 1267" fill="none" stroke="#ffdc80" stroke-width="7" stroke-dasharray="10 10"/>
+       <ellipse cx="750" cy="1464" rx="11" ry="14" fill="#ffda7d" stroke="#47131c" stroke-width="6"/>
+       <path fill="#ffc56f" stroke="#260817" stroke-width="10" d="M750 1569C719 1542 689 1510 705 1482C716 1464 735 1467 750 1485C764 1466 787 1463 798 1486C809 1514 786 1541 750 1569Z"/>
+       <path fill="url(#ruby)" stroke="#620d1d" stroke-width="6" d="M750 1550C732 1533 707 1510 717 1489Q729 1475 750 1500Q780 1469 786 1494Q794 1512 750 1550Z"/>
+       <path fill="#ff7186" d="M725 1512Q747 1531 774 1508L751 1539Z"/>
+       <ellipse cx="728" cy="1499" rx="7" ry="10" transform="rotate(14 728 1499)" fill="#fff3ea"/>
+       <circle cx="771" cy="1497" r="4.5" fill="#ffcdcb"/>
+      </g>
+     </g>
+    </g>
+    <g id="head">
+     <g transform="translate(400 455) scale(.456 .419) translate(-795 -782) rotate(-6 760 1250)" stroke-linejoin="round" stroke-linecap="round">
+      <!-- 아바타 정수리와 얼굴 외곽 -->
+      <path fill="url(#scarlet)" stroke="#19040c" stroke-width="14" d="M350 757Q345 304 541 133C694-50 941-139 1061 26C1294-4 1479 357 1462 881L1339 1084L463 981Z"/>
+      <path fill="#a10a29" d="M1240 300C1339 466 1338 777 1301 975Q1368 937 1448 952Q1418 766 1446 649L1424 443L1293 227Z"/>
+      <path fill="#ff7586" d="M386 451Q532 33 865-34Q691 1 514 229L543 169Q434 333 386 451M1062 32Q1313 18 1430 557Q1398 383 1247 178Q1195 84 1062 32"/>
+      <path fill="#ffcdb2" stroke="#1d050d" stroke-width="13" d="M1189 992C1263 921 1381 1043 1289 1161Q1246 1221 1177 1206Z"/>
+      <path fill="#df8979" d="M1240 1108Q1314 991 1290 1102Q1270 1160 1210 1160Z"/>
+      <path fill="url(#skin)" stroke="#1b060c" stroke-width="14" d="M451 658C463 840 404 973 502 1074Q603 1189 703 1257C762 1300 939 1298 1029 1262Q1158 1207 1230 952Q1228 540 839 290C656 248 498 392 451 658Z"/>
+      <path fill="#ed9e8c" opacity=".6" d="M464 703L821 225L1238 721L1190 1047Q1154 922 1032 762L1021 675L973 856L949 738L963 913Q816 809 793 706L843 854Q718 740 747 501Q637 650 634 752Q593 699 610 615L477 783Z"/>
+      <g id="cheeks">
+       <g transform="translate(579 937) rotate(24)"><use href="#blush"/></g>
+       <g transform="translate(1000 1087) rotate(15) scale(-1 1)"><use href="#blush"/></g>
+      </g>
+      <path fill="none" stroke="#703a30" stroke-width="5" d="M778 994Q770 1002 774 1006"/>
+      <ellipse cx="772" cy="985" rx="7" ry="10" fill="#fffdf4"/>
+      <!-- 아바타의 다문 입. 기본 표정과 쓰다듬기 표정에서 공유 -->
+      <g id="normal" class="expression">
+       <g transform="translate(803 892) rotate(19)">
+        <g id="open-eyes">
+         <use href="#openEye" transform="translate(-194 0)"/>
+         <use href="#openEye" transform="translate(209 0) scale(-1 1)"/>
+        </g>
+       </g>
+       <g id="small-smile">
+        <path fill="url(#lipTint)" opacity=".86" d="M710 1084Q749 1118 796 1124L835 1132Q781 1174 710 1084"/>
+        <path fill="none" stroke="#3b0c10" stroke-width="9" d="M695 1063C718 1124 811 1152 860 1122"/>
+        <path fill="none" stroke="#fff4ef" stroke-width="5" d="M767 1140L778 1144"/>
+       </g>
+      </g>
+      <!-- 시트 1의 크게 웃는 얼굴 -->
+      <g id="smile" class="expression">
+       <g transform="translate(805 899) rotate(19)">
+        <use href="#happyEye" transform="translate(-205 0)"/>
+        <use href="#happyEye" transform="translate(215 0) scale(-1 1)"/>
+        <g transform="translate(11 12)">
+         <path fill="#e96475" d="M-114 136Q4 157 124 129C146 240 7 308-85 237Q-125 206-114 136"/>
+         <path fill="#9c2333" d="M-112 143Q4 161 122 136Q124 249 7 252Q-90 251-112 143"/>
+         <path fill="#ff8885" d="M-92 213Q-35 143 103 196Q78 254 10 254Q-60 254-92 213"/>
+         <path fill="#fff8f0" d="M-95 143Q7 158 112 137Q56 184-29 166Q-74 161-95 143"/>
+         <path fill="none" stroke="#53111a" stroke-width="10" d="M-114 155Q-118 136-100 139Q-5 156 110 134Q131 129 123 155Q109 247 10 254Q-91 258-114 155Z"/>
+        </g>
+       </g>
+      </g>
+      <!-- 아바타의 반달눈, 속눈썹과 작은 흰 반사광 -->
+      <g id="crescent" class="expression">
+       <g fill="#250706">
+        <path d="M517 826L526 809Q503 791 493 778Q526 793 558 776L535 748Q566 771 593 765L587 740L609 764C655 767 705 822 721 872L712 864L721 896C662 829 582 803 517 826Z"/>
+        <path d="M905 966Q944 893 1034 934L1050 942L1093 935L1074 957Q1099 989 1142 988L1118 999Q1138 1035 1166 1038L1117 1042L1123 1063C1059 981 967 935 905 966Z"/>
+        <path d="M607 745Q683 754 723 827Q672 755 607 745M933 901Q1001 853 1076 927Q999 866 933 901"/>
+       </g>
+       <g fill="#fff7e9">
+        <ellipse cx="620" cy="797" rx="11" ry="6" transform="rotate(34 620 797)"/>
+        <ellipse cx="654" cy="816" rx="9" ry="4" transform="rotate(44 654 816)"/>
+        <circle cx="598" cy="791" r="4.5"/>
+        <ellipse cx="1018" cy="949" rx="11" ry="6.5" transform="rotate(22 1018 949)"/>
+        <ellipse cx="1050" cy="963" rx="7" ry="4" transform="rotate(37 1050 963)"/>
+        <circle cx="1038" cy="957" r="4"/>
+       </g>
+       <use href="#small-smile"/>
+      </g>
+      <!-- 시트 2의 소용돌이 눈과 떨리는 입 -->
+      <g id="dizzy" class="expression">
+       <g transform="translate(805 894) rotate(19)">
+        <path fill="#511522" d="M-309-101Q-184-116-145-173Q-184-99-309-101M312-101Q187-116 148-173Q187-99 312-101"/>
+        <ellipse cx="-211" cy="142" rx="119" ry="66" fill="url(#coolCheek)"/>
+        <ellipse cx="212" cy="142" rx="119" ry="66" fill="url(#coolCheek)"/>
+        <g transform="translate(-200 0)"><g id="spin-left"><use href="#swirl"/></g></g>
+        <g transform="translate(212 0)"><g id="spin-right"><use href="#swirl" transform="scale(-1 1)"/></g></g>
+        <path fill="#fff3de" stroke="#470f15" stroke-width="10" d="M-100 203Q-93 147-65 168Q-46 186-32 166T2 167T35 168T70 165Q98 147 111 202Q114 235 81 217Q61 205 50 220T15 220T-15 220T-49 222T-79 220Q-104 241-100 203Z"/>
+        <g fill="#c6e3fc" stroke="#51282e" stroke-width="4">
+         <path d="M-232 143C-237 167-262 195-235 200Q-209 205-232 143M231 136C225 164 202 183 230 193Q250 196 231 136"/>
+        </g>
+       </g>
+      </g>
+      <!-- 아바타의 왼쪽 바깥 웨이브, 볼 옆 컬과 어깨로 내려오는 속머리 -->
+      <g id="hair-left">
+       <path fill="url(#scarlet)" stroke="#20030c" stroke-width="11" d="M586 113C401 281 161 633 355 831C246 681 361 541 400 446C393 583 336 724 236 672Q291 761 387 680Q326 906 418 1030L479 941Q383 577 660 234"/>
+       <path fill="#78061e" d="M316 686Q323 525 440 338Q387 556 316 686M318 722Q355 716 381 684L354 797Z"/>
+       <path fill="#fb6375" d="M293 684Q263 511 480 251Q285 530 293 684"/>
+       <path fill="url(#crimson)" stroke="#210410" stroke-width="12" d="M410 673C425 864 434 927 354 1069Q255 1209 355 1349Q426 1440 316 1462C321 1529 472 1539 440 1428Q494 1443 528 1385C422 1463 377 1220 461 1094Q515 1005 485 831Z"/>
+       <path fill="#65051a" d="M453 906C456 1120 291 1132 379 1346C340 1180 494 1103 453 906M336 1484Q443 1468 354 1336Q435 1428 425 1473Q394 1510 336 1484"/>
+       <path fill="#da233c" d="M401 991Q291 1190 337 1293Q330 1241 371 1144Q334 1163 401 991M410 1378Q464 1456 509 1405Q468 1434 410 1378"/>
+       <path fill="#ff8391" d="M358 1180Q358 1153 387 1139Q384 1175 358 1180M384 1186Q381 1172 401 1172L392 1196ZM403 1196Q414 1184 408 1219Z"/>
+       <path fill="url(#scarlet)" stroke="#24020d" stroke-width="12" d="M914 124Q651 155 591 399Q438 701 501 879Q525 968 568 980Q362 926 414 527L376 679C366 465 499 203 690 93Q859-15 961 91"/>
+       <path fill="#8a071e" d="M496 418C402 632 425 896 558 978C383 900 371 577 496 418M448 811Q441 678 522 428Q489 590 501 711Q485 821 511 915Q472 857 468 722L459 851Z"/>
+       <path fill="url(#scarlet)" d="M477 841C397 437 556 262 723 125Q626 259 579 399C526 490 461 634 477 841"/>
+       <path fill="#ff7783" d="M550 270Q573 215 684 123Q633 190 654 221L609 252L606 239Z"/>
+       <path fill="none" stroke="#65061a" stroke-width="7" d="M389 648Q429 501 486 426M408 777Q405 634 443 501"/>
+       <g class="loose">
+        <path d="M429 457C403 666 266 865 209 769Q268 912 407 691Q451 593 464 514" fill="url(#scarlet)" stroke="#370618" stroke-width="10"/>
+       </g>
+      </g>
+      <!-- 오른쪽의 긴 S자 굴곡 -->
+      <g id="hair-right">
+       <path fill="url(#waves)" stroke="#22030d" stroke-width="12" d="M1323 635C1496 731 1594 1187 1430 1246Q1535 1090 1388 941Q1340 803 1323 635Z"/>
+       <path fill="url(#crimson)" stroke="#1e0410" stroke-width="13" d="M1305 784Q1380 1008 1259 1177C1104 1380 1389 1485 1292 1758L1186 1788C1246 1532 1018 1580 1139 1213Q1266 974 1190 842Z"/>
+       <path fill="#79051d" d="M1289 940Q1318 1097 1206 1268Q1131 1407 1264 1554Q1171 1400 1243 1269C1358 1095 1321 990 1289 940M1165 1308Q1085 1436 1219 1612Q1135 1471 1165 1308"/>
+       <path fill="#ee3950" d="M1159 1178Q1050 1443 1202 1522Q1099 1405 1219 1153L1173 1201ZM1212 1374Q1241 1508 1301 1543L1284 1497Z"/>
+       <path fill="#ff798a" d="M1228 1521L1223 1503Q1234 1490 1242 1513ZM1248 1508L1239 1479Q1255 1473 1273 1514Z"/>
+       <path fill="url(#scarlet)" stroke="#23040d" stroke-width="12" d="M1016 136Q1140 16 1263 177C1512 407 1382 1021 1608 972Q1515 1040 1442 890Q1458 1075 1491 1062Q1363 1115 1309 969C1271 1081 1136 1226 1037 1206C1195 1171 1262 504 1016 136"/>
+       <path fill="#87061c" d="M1387 614Q1449 993 1481 1065Q1411 1058 1364 906Q1380 1036 1450 1073Q1332 1041 1314 864Q1291 1053 1154 1159Q1281 975 1286 663Q1272 1004 1056 1204Q1146 1171 1201 1011C1355 744 1242 331 1161 193Q1271 297 1334 590L1355 753Z"/>
+       <path fill="#C91F37" d="M1242 283Q1411 566 1311 936L1312 822Q1275 1052 1141 1153Q1255 1016 1276 838L1293 663L1300 720Q1308 483 1242 283"/>
+       <path fill="none" stroke="#61051a" stroke-width="8" d="M1027 102Q1210 27 1320 404Q1365 532 1335 824M1439 883Q1413 805 1399 633"/>
+       <path fill="#ff798b" d="M1296 283Q1445 562 1418 712Q1372 425 1296 283M1375 370L1387 462L1369 456L1356 469L1345 402L1359 396L1360 367ZM1243 430Q1281 449 1289 399L1304 495L1274 492L1260 505Z"/>
+       <g class="loose"><path fill="url(#scarlet)" stroke="#360715" stroke-width="11" d="M1302 717Q1407 1059 1534 948Q1495 1062 1375 968Q1298 900 1288 816"/></g>
+      </g>
+      <!-- 이마 중앙을 덮고 양옆으로 갈라지는 앞머리. 각 레이어에 반사광을 묶는다. -->
+      <g id="bangs">
+       <g id="bangs-left">
+        <path fill="url(#scarlet)" stroke="#2c030f" stroke-width="11" d="M938 146C847 42 525 299 500 728Q533 705 614 557Q603 650 634 735Q647 595 783 405Q722 634 830 830Q807 754 806 646Q830 808 901 854Q876 795 908 531L963 191"/>
+        <path fill="#89081d" d="M507 711Q534 541 673 344Q564 528 560 610L620 479L611 546ZM616 559Q617 447 709 320L673 389Q631 506 636 678Q607 620 616 559M652 598Q736 412 790 353L781 396ZM764 600Q776 739 819 797Q790 686 816 493Q778 625 764 600"/>
+        <path fill="url(#scarlet)" d="M763 260C810 140 917 95 967 169L882 388L809 294Z"/>
+        <path fill="none" stroke="#600719" stroke-width="7" d="M610 571Q631 436 710 321M781 412Q823 246 904 183M800 675Q792 485 844 360"/>
+        <path fill="#ff838b" d="M621 256L659 221L683 235L650 277L629 303L628 284L617 275ZM651 322L702 257L716 247L718 297L685 335L661 337ZM700 350L729 302L749 309L750 321L715 365ZM738 370L759 338L772 331Q750 386 738 370Z"/>
+        <path fill="#ff8390" d="M803 419Q803 358 833 325L829 352L842 365L820 438L812 427ZM840 429Q847 394 862 378L852 441Z"/>
+        <g class="whisp"><path fill="url(#scarlet)" stroke="#37051a" stroke-width="10" d="M556 559C534 624 504 690 428 676Q494 754 579 625"/></g>
+        <g class="loose"><path fill="url(#scarlet)" stroke="#430419" stroke-width="10" d="M680 387Q610 724 737 765Q676 660 736 428"/></g>
+       </g>
+       <g id="bangs-right">
+        <path fill="url(#scarlet)" stroke="#28040d" stroke-width="11" d="M893 190C779 331 757 751 963 880Q936 801 948 614Q952 750 987 848Q972 752 1012 577Q1029 789 1155 927L1125 842L1194 959Q1259 283 1033 180"/>
+        <path fill="#930b21" d="M826 557Q836 756 929 852Q826 798 826 557M876 640Q885 796 959 877Q900 777 876 640M949 675Q940 504 968 438Q947 626 977 812ZM1017 395Q1023 626 1095 839Q1029 722 1012 591Q999 699 981 738Q1006 576 1017 395M1087 523Q1093 789 1145 900Q1091 842 1087 523M1161 443Q1218 800 1168 858L1190 945Q1244 643 1161 443"/>
+        <path fill="url(#scarlet)" d="M837 296Q888 146 986 146Q1094 143 1153 349L1036 366L959 239Z"/>
+        <path fill="none" stroke="#64051b" stroke-width="7" d="M1013 590Q1041 359 1015 251M952 647L960 451M1126 845Q1097 694 1098 535"/>
+        <path fill="#ff838b" d="M877 471Q877 416 892 380Q896 414 924 422Q946 431 963 410L951 489Q937 461 877 471ZM976 487L980 432Q999 441 1009 411L1001 493Q991 479 976 487ZM1048 442Q1065 457 1089 458Q1099 524 1076 520L1058 515ZM1099 462Q1120 466 1138 436L1153 507L1136 511L1116 529ZM1159 459Q1174 461 1180 524L1166 500Z"/>
+        <path fill="#fd596f" d="M881 470Q876 578 895 661Q872 576 881 470M1053 456L1058 489L1069 511L1062 472Z"/>
+        <g class="whisp"><path fill="url(#scarlet)" stroke="#430319" stroke-width="11" d="M1072 632Q1117 849 1240 851Q1177 818 1122 651"/></g>
+        <g class="loose"><path fill="url(#scarlet)" stroke="#430319" stroke-width="10" d="M910 604Q925 791 1014 824Q972 773 951 624"/></g>
+       </g>
+      </g>
+      <!-- 정수리의 갈라짐, 얇은 눈썹 -->
+      <g id="crown">
+       <path fill="url(#scarlet)" d="M728 185Q916 54 1068 134L1013 199L900 183L861 216Z"/>
+       <path fill="#490316" d="M788 161Q888 63 937 140Q947 155 918 144Q855 124 744 196ZM1011 173Q1072 123 1144 282Q1083 193 1011 173M925 5Q988 29 1005 89Q1006 42 925 5M1014 15L1021 59Q1005 43 1014 15M1030 76Q1062 43 1107 60Q1073 58 1030 76M994 135Q1028 95 1062 121Q1020 113 994 135"/>
+       <path fill="#290210" d="M479 309Q630 53 847 32Q931 22 975 107Q910-1 742 65Q580 149 479 309M931 143Q877 65 730 204Q912 47 931 143M1017 177Q1080 180 1152 298Q1097 186 1017 177"/>
+      </g>
+      <g id="eyebrows" fill="#501020" stroke="#2c090e" stroke-width="4">
+       <path d="M547 591Q699 499 767 590Q695 524 547 591ZM980 675Q1088 646 1180 819Q1074 667 980 675Z"/>
+      </g>
+     </g>
+    </g>
+   </g>
+   <g transform="translate(400 466) scale(2.38) translate(-226 -225)">
+     <g id="orbit">
+      <g transform="translate(0 -10)">
+      <ellipse cx="283" cy="78" rx="48" ry="9" transform="rotate(21 283 78)" stroke="#fff3ce" stroke-width="2.2" fill="none" stroke-dasharray="98 5 60 38"/>
+      <path d="M292 58L298 68L310 70L301 79L302 91L291 85L280 90L282 78L274 69L286 68Z" stroke="#fff2d6" stroke-width="2.2" stroke-linejoin="round" fill="#ffce68"/>
+      <path d="M325 96Q326 105 336 106Q326 108 325 118Q323 108 315 106Q323 105 325 96M261 97Q262 105 270 106Q262 107 261 115Q260 107 252 106Q260 104 261 97" fill="#ffecb8"/>
+      </g>
+     </g>
+   </g>
+  </svg>
+
+ </div>
+ <div id="sparkles"></div>
+ <footer>
+  
+  <div class="message">
+   <h1 aria-live="polite"><span id="greeting">안녕, 난 미호야!</span>
+    <svg viewBox="0 0 32 32" fill="#fc7289"><path d="M16 29C-12 10 8-4 16 9C24-4 44 10 16 29Z"/></svg>
+   </h1>
+   <div class="hint"><svg viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8"><path d="M5 9a6 6 0 1 1 12 0M9 15V8a2 2 0 1 1 4 0v4q1-2 3 0q2-1 3 1q3 0 2 4l-2 5h-9l-6-7q-1-3 2-2Z"/></svg><span id="hint">얼굴을 톡 눌러 보세요</span></div>
+  </div>
+ </footer>
+</main>
+<div id="shade" hidden>
+ <section role="dialog" aria-modal="true" aria-labelledby="title">
+  <div class="row"><h2 id="title">미호 설정</h2><button id="close" aria-label="설정 닫기">×</button></div>
+  <label class="row">화면 켜 두기<input type="checkbox" id="awake"></label>
+  <p id="wakeNote" hidden></p><label class="row">배터리 절약<input type="checkbox" id="savePower"></label>
+  <p>절약 모드에서는 배경과 숨쉬기 애니메이션을 멈추고 센서 신호 처리 횟수를 줄여요.</p>
+  <hr>
+  <h3>흔들기 반응</h3>
+  <div class="row sensor"><p id="sensorStatus" role="status">센서 확인 중…</p><button id="enable">센서 연결</button></div>
+  <label for="threshold" class="row">흔들기 임계값<output id="tValue"></output></label>
+  <input id="threshold" type="range" min="2" max="9" step="0.1">
+  <p>집어 들 때 반응하면 높이고, 흔들어도 반응이 없으면 낮춰 보세요.</p>
+  <label for="minDurationMs" class="row">최소 흔들기 시간<output id="dValue"></output></label>
+  <input id="minDurationMs" type="range" min="150" max="700" step="10">
+  <label for="returnMs" class="row">빙글눈 유지 시간<output id="rValue"></output></label>
+  <input id="returnMs" type="range" min="1000" max="5000" step="100">
+  <div class="actions more"><button id="preview">빙글눈 보기</button><button id="fullscreen">전체 화면</button></div>
+  <p id="storage" hidden>이 브라우저에서는 설정이 이 창에서만 유지돼요.</p><div class="actions"><button id="reset">기본값 복원</button><button id="done">완료</button></div>
+ </section>
+</div>
+<script>
+'use strict';
+(() => {
+  // 미호 환경 설정. 단위는 m/s², ms. 패널 변경값은 가능한 경우 기기에만 저장.
+  const defaults = Object.freeze({threshold:4.2, minDurationMs:320, returnMs:2000,
+    awake:false, savePower:false});
+  const shakeRules = Object.freeze({minGap:70, maxGap:340, window:1050, impulses:4,
+    warmup:300, cooldown:450, gravityTime:190});
+  const $ = id => document.getElementById(id);
+  const scene = $('scene'), face = $('character'), shade = $('shade');
+  const key = 'miho.face.v1';
+  const ranges = ['threshold','minDurationMs','returnMs'];
+  const bools = ['savePower','awake'];
+  let options = {...defaults};
+  try {
+    const data = JSON.parse(localStorage.getItem(key) || '{}');
+    for (const id of ranges) {
+      if (Number.isFinite(data[id]) && data[id] >= +$(id).min && data[id] <= +$(id).max)
+        options[id] = data[id];
+    }
+    for (const id of bools) if (typeof data[id] === 'boolean') options[id] = data[id];
+  } catch { $('storage').hidden = false; }
+
+  function persist() {
+    try { localStorage.setItem(key, JSON.stringify(options)); }
+    catch { $('storage').hidden = false; }
+  }
+  function refreshOptions() {
+    for (const id of ranges) $(id).value = options[id];
+    for (const id of bools) $(id).checked = options[id];
+    $('tValue').value = options.threshold.toFixed(1) + ' m/s²';
+    $('dValue').value = (options.minDurationMs / 1000).toFixed(2) + '초';
+    $('rValue').value = (options.returnMs / 1000).toFixed(1) + '초';
+    scene.classList.toggle('eco', options.savePower);
+  }
+  for (const id of [...ranges,...bools]) {
+    $(id).addEventListener('input', () => {
+      options[id] = ranges.includes(id) ? $(id).valueAsNumber : $(id).checked;
+      refreshOptions();
+      persist();
+      if (id === 'awake') syncWake();
+    });
+  }
+  $('reset').onclick = () => {
+    options = {...defaults};
+    refreshOptions();
+    persist();
+    syncWake();
+  };
+
+  // 표정과 복귀 타이머. 빙글눈이 끝나기 전에는 다른 동작이 덮어쓰지 않는다.
+  const greetings = {normal:'안녕, 난 미호야!', smile:'헤헤, 반가워!', crescent:'한 번 더 쓰다듬어 줘!', dizzy:'앗, 어지러워…'};
+  const hints = ['얼굴을 톡 눌러 보세요','머리를 살살 쓰다듬어 보세요','폰을 가볍게 두세 번 흔들어 보세요'];
+  let restore, hintIndex = 0, pointer = null, lastPuff = -Infinity;
+  let hasMotion = false;
+  function mood(name, duration) {
+    clearTimeout(restore);
+    if (scene.dataset.mood !== name) {
+      scene.dataset.mood = name;
+      $('greeting').textContent = greetings[name];
+    }
+    if (name !== 'crescent') relaxHair();
+    if (duration) restore = setTimeout(rest, duration);
+  }
+  function rest() {
+    mood('normal');
+    $('hint').textContent = hints[hintIndex];
+  }
+  function sparkle(x,y,symbol) {
+    if (options.savePower) return;
+    const q = document.createElement('span');
+    q.className = 'puff';
+    q.textContent = symbol;
+    q.setAttribute('aria-hidden','true');
+    q.style.left = x + 'px';
+    q.style.top = y + 'px';
+    $('sparkles').appendChild(q);
+    setTimeout(() => q.remove(), 1150);
+  }
+  function tap(x,y) {
+    if (scene.dataset.mood === 'dizzy') return;
+    hintIndex = 1;
+    mood('smile',1550);
+    $('hint').textContent = hints[1];
+    sparkle(x-28,y,'♥');
+    sparkle(x+22,y-25,'✦');
+  }
+  const locks = ['hair-left','hair-right','bangs-left','bangs-right'];
+  function relaxHair(keep = []) {
+    for (const id of locks)
+      if (!keep.includes(id)) $(id).classList.remove('tousled');
+  }
+  function ruffle(id, dx, dy, angle) {
+    const el = $(id);
+    el.style.setProperty('--dx',dx/2.68+'px');
+    el.style.setProperty('--dy',dy/2.68+'px');
+    el.style.setProperty('--tilt',angle+'deg');
+    el.classList.add('tousled');
+  }
+  function stroke(x,clientX,clientY) {
+    if (scene.dataset.mood === 'dizzy') return;
+    const sign = x < 400 ? -1 : 1;
+    if (x > 333 && x < 467) {
+      relaxHair(['bangs-left','bangs-right']);
+      ruffle('bangs-left',-11,-19,9);
+      ruffle('bangs-right',13,-22,-11);
+    } else {
+      const side = sign === -1 ? 'left' : 'right';
+      const moving = ['hair-'+side, 'bangs-'+side];
+      relaxHair(moving);
+      ruffle(moving[0],sign*13,-15,-sign*7);
+      ruffle(moving[1],sign*19,-25,-sign*12);
+    }
+    hintIndex = hasMotion ? 2 : 0;
+    mood('crescent',1400);
+    $('hint').textContent = '머리카락이 살짝 헝클어졌어요';
+    if (performance.now() - lastPuff > 210) {
+      sparkle(clientX,clientY-10,'♥');
+      lastPuff = performance.now();
+    }
+  }
+  function dizzy() {
+    if (!shade.hidden || document.hidden || scene.dataset.mood === 'dizzy') return;
+    pointer = null;
+    hintIndex = 0;
+    mood('dizzy',options.returnMs);
+    $('hint').textContent = '잠깐만 쉬었다 갈게요';
+  }
+
+  // SVG 좌표계로 변환해 화면 크기나 주소 표시줄 높이가 바뀌어도 같은 위치를 판정.
+  function coords(e) {
+    const rect = face.getBoundingClientRect();
+    return {x:(e.clientX-rect.left)*800/rect.width, y:(e.clientY-rect.top)*900/rect.height};
+  }
+  function inHair({x,y}) {
+    return y<415 && ((x-400)/320)**2 + ((y-390)/295)**2 < 1;
+  }
+  function inFace(p) {
+    return inHair(p) || ((p.x-400)/272)**2 + ((p.y-454)/196)**2 <= 1;
+  }
+  function isTap(p,e) {
+    return !p.stroked && p.distance<13 && e.timeStamp-p.time < 390 && inFace(coords(e));
+  }
+  function trackStroke(e) {
+    if (!pointer || pointer.id !== e.pointerId) return;
+    const p = coords(e);
+    pointer.distance = Math.max(pointer.distance, Math.hypot(e.clientX-pointer.x,e.clientY-pointer.y));
+    if (!pointer.hair || !inHair(p) || pointer.distance<16) return;
+    pointer.stroked = true;
+    stroke(p.x,e.clientX,e.clientY);
+  }
+  face.addEventListener('pointerdown', e => {
+    if (!e.isPrimary || e.button!==0 || scene.dataset.mood==='dizzy') return;
+    const p = coords(e);
+    if (!inFace(p)) return;
+    face.setPointerCapture(e.pointerId);
+    pointer = {id:e.pointerId,x:e.clientX,y:e.clientY,time:e.timeStamp,
+      distance:0,hair:inHair(p),stroked:false};
+  });
+  face.addEventListener('pointermove',trackStroke);
+  face.addEventListener('pointerup',e => {
+    if (!pointer || pointer.id !== e.pointerId) return;
+    trackStroke(e);
+    if (isTap(pointer,e)) tap(e.clientX,e.clientY);
+    pointer = null;
+  });
+  face.addEventListener('lostpointercapture',e => { if (pointer?.id===e.pointerId) pointer=null; });
+  face.addEventListener('click', e => { if(e.detail===0) tap(innerWidth/2,innerHeight/2); });
+  face.addEventListener('keydown',e => {
+    if (e.key==='Enter' || e.key===' ') { e.preventDefault(); face.click(); }
+  });
+
+  // 시간 기반 저역 통과 필터로 중력 제거. 첫 가속 방향을 기준으로 반대 방향 피크만 누적.
+  function createShakeDetector() {
+    let last, gravity, axis, first, previous, blockedUntil = 0, count = 0;
+    const rule = shakeRules;
+    return function detectShake(t, xyz, withGravity = true) {
+      const dt = t-last;
+      if (!gravity || dt>400 || dt<0) {
+        gravity = [...xyz];
+        count=0;
+        blockedUntil = Math.max(blockedUntil,t+rule.warmup);
+        last=t;
+        return false;
+      }
+      if (dt < (options.savePower ? 32 : 10)) return false;
+      last=t;
+      const alpha=dt/(rule.gravityTime+dt);
+      const a=xyz.map((v,i)=>{
+        gravity[i]+=alpha*(v-gravity[i]);
+        return withGravity ? v-gravity[i] : v;
+      });
+      if (t<blockedUntil) return false;
+      if (t-previous>rule.maxGap || t-first>rule.window) count=0;
+      const strength=Math.hypot(...a);
+      if (strength<options.threshold) return false;
+      if (!count) {
+        axis=a.map(v=>v/strength);
+        previous=first=t;
+        count=1;
+        return false;
+      }
+      const projection=a.reduce((sum,v,i)=>sum+v*axis[i],0);
+      const directed=count%2 ? -projection : projection;
+      if (t-previous<rule.minGap || directed<options.threshold*.8 || directed<strength*.65) return false;
+      previous=t;
+      count++;
+      if (count<rule.impulses || t-first<options.minDurationMs) return false;
+      count=0;
+      blockedUntil=t+options.returnMs+rule.cooldown;
+      return true;
+    };
+  }
+
+  let detectShake, listening=false, sensorTimer, granted=false;
+  function status(message,retry) {
+    $('sensorStatus').textContent=message;
+    $('enable').hidden=!retry;
+  }
+  function vector(v) {
+    return v && [v.x,v.y,v.z].every(Number.isFinite) ? [v.x,v.y,v.z] : null;
+  }
+  function onMotion(e) {
+    const raw=vector(e.accelerationIncludingGravity);
+    const sample=raw || vector(e.acceleration);
+    if (!sample) return;
+    if (!hasMotion) {
+      clearTimeout(sensorTimer);
+      hasMotion=true;
+      status('동작 센서가 연결됐어요.',false);
+    }
+    if (shade.hidden && !document.hidden && detectShake(e.timeStamp,sample,!!raw)) dizzy();
+  }
+  function stopSensor() {
+    clearTimeout(sensorTimer);
+    window.removeEventListener('devicemotion',onMotion);
+    listening=false;
+    hasMotion=false;
+  }
+  async function startSensor(ask=false) {
+    if (document.hidden || listening) return;
+    if (!window.DeviceMotionEvent) {
+      status('이 주소에서는 센서를 쓸 수 없어요. Chrome에서 HTTPS로 열어 주세요.',false);
+      return;
+    }
+    if (!granted && typeof DeviceMotionEvent.requestPermission==='function') {
+      if (!ask) { status('센서 사용을 허용해 주세요.',true); return; }
+      try { granted=(await DeviceMotionEvent.requestPermission())==='granted'; }
+      catch { granted=false; }
+      if (!granted) { status('브라우저에서 동작 센서를 허용해 주세요.',true); return; }
+    }
+    if (document.hidden || listening) return;
+    detectShake=createShakeDetector();
+    listening=true;
+    status('센서를 확인하고 있어요…',false);
+    window.addEventListener('devicemotion',onMotion,{passive:true});
+    sensorTimer=setTimeout(()=>{
+      if (!hasMotion) {
+        stopSensor();
+        status('신호가 없어요. Chrome 동작 센서 권한과 HTTPS 연결을 확인해 주세요.',true);
+      }
+    },3500);
+  }
+  $('enable').onclick=()=>startSensor(true);
+
+  // 화면 유지 잠금은 브라우저가 해제할 수 있으므로 화면 복귀 시 다시 요청.
+  let wake=null, requesting=false;
+  function wakeNote(text) {
+    $('wakeNote').textContent=text;
+    $('wakeNote').hidden=!text;
+  }
+  async function syncWake() {
+    if (!options.awake || document.hidden) {
+      wakeNote('');
+      if (wake) { const old=wake; wake=null; await old.release().catch(()=>{}); }
+      return;
+    }
+    if (wake || requesting) return;
+    requesting=true;
+    try {
+      const lock=await navigator.wakeLock.request('screen');
+      if (document.hidden || !options.awake) { await lock.release(); return; }
+      wake=lock;
+      wakeNote('이 화면이 보이는 동안 켜 둬요.');
+      lock.addEventListener('release',()=>{
+        if (wake===lock) {
+          wake=null;
+          wakeNote('브라우저에서 화면 유지를 해제했어요.');
+        }
+      });
+    } catch { wakeNote('화면 유지가 차단됐어요. HTTPS 연결과 기기 절전 설정을 확인해 주세요.'); }
+    finally { requesting=false; }
+  }
+
+  function panel(open) {
+    pointer=null;
+    rest();
+    scene.classList.toggle('paused',open);
+    shade.hidden=!open;
+    scene.inert=open;
+    detectShake=createShakeDetector();
+    if(open) {
+      shade.querySelector('section').scrollTop=0;
+      $('close').focus({preventScroll:true});
+    } else $('gear').focus({preventScroll:true});
+  }
+  $('gear').onclick=()=>panel(true);
+  $('done').onclick=$('close').onclick=()=>panel(false);
+  shade.onclick=e=>{ if(e.target===shade) panel(false); };
+  document.addEventListener('keydown',e=>{ if(e.key==='Escape' && !shade.hidden) panel(false); });
+  $('preview').onclick=()=>{ panel(false); dizzy(); };
+  $('fullscreen').hidden=!document.fullscreenEnabled;
+  $('fullscreen').onclick=async()=>{
+    try {
+      if(document.fullscreenElement) await document.exitFullscreen();
+      else {
+        await document.documentElement.requestFullscreen();
+        try { await screen.orientation.lock('portrait'); } catch {}
+      }
+      panel(false);
+    } catch { $('fullscreen').textContent='전체 화면 사용 불가'; }
+  };
+  document.addEventListener('fullscreenchange',()=>{
+    $('fullscreen').textContent=document.fullscreenElement?'전체 화면 종료':'전체 화면';
+  });
+
+  function suspend() {
+    pointer=null;
+    rest();
+    scene.classList.add('paused');
+    stopSensor();
+    if(wake) { wake.release().catch(()=>{}); wake=null; }
+  }
+  function resume() {
+    if(document.hidden) return;
+    scene.classList.toggle('paused',!shade.hidden);
+    startSensor();
+    syncWake();
+  }
+  document.addEventListener('visibilitychange',()=>document.hidden?suspend():resume());
+  window.addEventListener('pagehide',suspend);
+  window.addEventListener('pageshow',resume);
+  refreshOptions();
+  resume();
+})();
+
+</script>
+</body>
+</html>
