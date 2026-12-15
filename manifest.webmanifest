@@ -1,0 +1,16 @@
+{
+  "id": "./",
+  "name": "미호",
+  "short_name": "미호",
+  "description": "미호의 얼굴을 톡 누르거나 머리를 쓰다듬어 보세요.",
+  "lang": "ko",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "portrait",
+  "background_color": "#080608",
+  "theme_color": "#080608",
+  "icons": [
+    {"src": "./icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any"}
+  ]
+}

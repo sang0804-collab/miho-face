@@ -6,6 +6,7 @@
 <meta name="theme-color" content="#080608">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="./manifest.webmanifest">
 <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%20100%20100%22%3E%3Crect%20width%3D%22100%22%20height%3D%22100%22%20rx%3D%2222%22%20fill%3D%22%230c0609%22%2F%3E%3Ccircle%20cx%3D%2250%22%20cy%3D%2250%22%20r%3D%2241%22%20fill%3D%22none%22%20stroke%3D%22%23f7d8ab%22%20stroke-width%3D%223%22%2F%3E%3Cpath%20d%3D%22M50%2078C-9%2034%2035%2010%2050%2036C68%2011%20106%2038%2050%2078Z%22%20fill%3D%22%23C91F37%22%20stroke%3D%22%23fc6570%22%20stroke-width%3D%222%22%2F%3E%3Cellipse%20cx%3D%2235%22%20cy%3D%2237%22%20rx%3D%227%22%20ry%3D%224%22%20transform%3D%22rotate(-35%2035%2037)%22%20fill%3D%22%23ffddca%22%2F%3E%3C%2Fsvg%3E">
 <title>미호</title>
 <style>
@@ -27,15 +28,31 @@ header{display:flex;align-items:center;justify-content:space-between;padding:cla
 #gear,#close{display:grid;place-items:center;border-radius:50%;height:46px;width:46px;background:#fffaf1ed;color:#985165;box-shadow:0 4px 0 #c96a8129,inset 0 -3px #ffe3d9;pointer-events:auto}
 #gear svg{width:25px;height:25px}
 #character{position:absolute;width:var(--size);height:calc(var(--size)*1.125);left:50%;transform:translateX(-50%);bottom:max(19%,calc(49% - var(--size)*.5625));touch-action:none;cursor:pointer}
-#portrait{display:block;width:100%;height:100%;overflow:visible;pointer-events:none}
+#portrait{--face-time:150ms;display:block;width:100%;height:100%;overflow:visible;pointer-events:none}
 #head{transform-origin:400px 630px;animation:breathe 4s ease-in-out infinite}
 @keyframes breathe{50%{transform:translateY(-8px) rotate(-.7deg)}}
-.expression{display:none}
-[data-mood=normal] #normal,[data-mood=smile] #smile,[data-mood=crescent] #crescent,[data-mood=dizzy] #dizzy{display:inline}
+/* Scale about (800,1000) in the shared face coordinates. Individual CSS
+   properties preserve the translated and rotated SVG groups underneath. */
+.expression{
+  opacity:0;visibility:hidden;transform-origin:0 0;
+  translate:32px 40px;scale:.96;
+  transition:opacity var(--face-time) ease-in-out,scale var(--face-time) ease-in-out,
+    translate var(--face-time) ease-in-out,visibility 0s linear var(--face-time);
+}
+[data-mood=normal] #normal,[data-mood=smile] #smile,[data-mood=crescent] #crescent,[data-mood=dizzy] #dizzy,
+[data-mood=heart] #heart,[data-mood=heart] #heart-glints,
+[data-mood=shy] #shy,[data-mood=shy] #shy-heart,
+[data-mood=surprised] #surprised,[data-mood=sleepy] #sleepy{
+  opacity:1;visibility:visible;translate:none;scale:none;transition-delay:0s;
+}
+[data-mood=shy] #cheeks,[data-mood=heart] #cheeks{opacity:.98}
+[data-mood=sleepy] #cheeks{opacity:.55}
 #open-eyes{transform-origin:0 0;animation:blink 5.5s ease infinite}
 @keyframes blink{0%,35%,39%,90%,94%,100%{transform:scaleY(1)}37%,92%{transform:scaleY(.055)}}
 #spin-left{transform-origin:0 0;animation:spin .62s linear infinite}
 #spin-right{transform-origin:0 0;animation:spin .62s linear infinite reverse}
+#scene:not([data-mood=normal]) #open-eyes,
+#scene:not([data-mood=dizzy]) :is(#spin-left,#spin-right){animation-play-state:paused}
 @keyframes spin{to{transform:rotate(360deg)}}
 [data-mood=dizzy] #head{animation:wobble .65s ease-in-out alternate infinite}
 @keyframes wobble{from{transform:rotate(-4deg)}to{transform:rotate(4deg)}}
@@ -48,11 +65,12 @@ header{display:flex;align-items:center;justify-content:space-between;padding:cla
 #hair-left,#hair-right,#bangs-left,#bangs-right{transition:transform .65s cubic-bezier(.3,1.7,.4,1)}
 
 .tousled{transform:translate(calc(var(--dx)*4.6),calc(var(--dy)*4.6)) rotate(calc(var(--tilt)*.68));transition-duration:.24s!important}
-#cheeks{opacity:.75;transition:opacity .16s}
+#cheeks{opacity:.75;transition:opacity var(--face-time) ease-in-out}
 [data-mood=crescent] #cheeks{opacity:1}
 [data-mood=smile] #cheeks{opacity:.86}
 [data-mood=dizzy] #cheeks{opacity:.21}
-[data-mood=dizzy] #eyebrows{display:none}
+#eyebrows{transition:opacity var(--face-time) ease-in-out}
+[data-mood=dizzy] #eyebrows{opacity:0}
 .whisp{transform-box:fill-box;transform-origin:50% 100%;transform:scaleY(0);opacity:0;transition:transform .23s,opacity .18s}
 .loose{opacity:0;transform-box:fill-box;transform-origin:50% 0;transform:scaleY(.4);transition:opacity .2s,transform .3s}
 .tousled .loose{opacity:1;transform:scaleY(1.15)}
@@ -226,6 +244,56 @@ footer{color:#ffeedc;background:linear-gradient(transparent,#080608 16%)}
      <path fill="#763126" d="M-85-61Q-27-124 65-72Q-22-111-85-61"/>
      <path fill="#67211d" d="M-82-15Q-13-90 73-27Q-10-73-82-15"/>
     </g>
+    <!-- 표정 시트 1의 3~6번 표정 전용 레이어 -->
+    <linearGradient id="pinkHeart" x2="0" y2="1">
+     <stop stop-color="#ffb4c0"/><stop offset=".55" stop-color="#ff808f"/><stop offset="1" stop-color="#f43c67"/>
+    </linearGradient>
+    <radialGradient id="flush">
+     <stop stop-color="#fa7465" stop-opacity=".88"/><stop offset=".64" stop-color="#ff7975" stop-opacity=".61"/><stop offset="1" stop-color="#ff9296" stop-opacity="0"/>
+    </radialGradient>
+    <g id="littleHeart">
+     <path d="M0 64C-21 40-81 8-62-35Q-41-77 0-33Q42-78 63-34C81 8 20 46 0 64Z" fill="url(#pinkHeart)" stroke="#a02b41" stroke-width="6"/>
+     <ellipse cx="-36" cy="-27" rx="15" ry="9.5" transform="rotate(-42 -36 -27)" fill="#fff7ef"/>
+    </g>
+    <path id="glint" d="M0-53Q4-7 39 0Q4 5 0 53Q-5 5-39 0Q-6-7 0-53" fill="#fff4c4" stroke="#e7823a" stroke-width="3"/>
+    <g id="heartEye">
+     <use href="#openEye"/>
+     <use href="#littleHeart" transform="translate(10 10) scale(1.07)"/>
+     <use href="#glint" transform="translate(-58 66) scale(.48)" />
+    </g>
+    <g id="droopingEye">
+     <path d="M-117-17Q-31 12 97-14C65 20-60 28-117-17" fill="#83443d"/>
+     <path d="M-115 2Q-44 28 102-2Q57 53-42 52L-100 42L-132 25L-109 24L-136 4L-105 13Z" fill="#33120e"/>
+     <path d="M-100 26Q-11 57 83 15Q36 41-54 39Z" fill="#60302a"/>
+     <path d="M-104 43Q-80 41-59 50Q-64 72-89 70Q-108 64-104 43Z" fill="#fffaf2" stroke="#a86565" stroke-width="4"/>
+     <ellipse cx="-87" cy="59" rx="12" ry="6" fill="#e2ebfa"/>
+    </g>
+    <g id="roundMouth">
+     <path d="M-37 22C-39-46 26-56 36 13Q39 38 18 33Q0 28-18 34Q-35 38-37 22Z" fill="#8d2430" stroke="#490f14" stroke-width="8"/>
+     <path d="M-32 21Q-6-4 31 16Q35 33 18 28Q0 22-18 29Q-32 32-32 21Z" fill="#ff8984"/>
+    </g>
+    <g id="wideEye">
+     <path d="M-109 13C-114-115 79-140 104-13Q117 92 16 98Q-99 115-109 13Z" fill="url(#whiteEye)" stroke="#edaaa1" stroke-width="4"/>
+     <circle cx="14" cy="8" r="49" fill="url(#amber)" stroke="#5d2112" stroke-width="6"/>
+     <circle cx="15" cy="-1" r="25" fill="#3f120a"/>
+     <path d="M-23 30Q10 40 45 20Q15 78-23 30" fill="#ffb32e"/>
+     <circle cx="-1" cy="-9" r="13" fill="white"/><circle cx="35" cy="19" r="7" fill="#fff9d4"/>
+     <path d="M-105 28L-128-18L-145-32L-118-29L-134-51L-104-44C-49-142 89-108 104-17C65-119-92-107-105 28" fill="#341215"/>
+     <path d="M-76-90Q-4-148 61-98Q-8-138-76-90" fill="#723832"/>
+     <path d="M-102 74Q-60 80-66 93Q-93 104-102 74Z" fill="#fcfdfb" stroke="#cb897c" stroke-width="4"/>
+     <circle cx="-117" cy="85" r="7" fill="#fffaf1"/>
+    </g>
+    <g id="shyEye">
+     <path fill="url(#whiteEye)" d="M-111 24C-111-109 68-129 102-20Q132 100 21 100Q-100 100-111 24"/>
+     <ellipse cx="7" cy="17" rx="79" ry="86" fill="url(#amber)" stroke="#4c140d" stroke-width="8"/>
+     <ellipse cx="8" cy="2" rx="44" ry="56" fill="#390c09"/>
+     <path fill="#fd9b2b" d="M-58 61Q-27 78 6 62Q48 77 71 47Q49 98 9 98Q-34 98-58 61"/>
+     <path fill="#ffde7b" d="M-37 81Q6 93 43 77Q15 110-37 81"/>
+     <circle cx="-21" cy="-14" r="21" fill="#fffef4"/><circle cx="44" cy="-21" r="12" fill="#fffef4"/>
+     <circle cx="-46" cy="46" r="7" fill="#fffef4"/>
+     <path d="M-106 32L-141-20L-113-9L-132-42L-96-36Q-12-133 82-50L103-22C37-110-94-71-106 32" fill="#320d12"/>
+     <path d="M-103 61Q-39 69-66 96Q-95 104-103 61Z" fill="#fffdf1" stroke="#d58687" stroke-width="4"/>
+    </g>
     <g id="swirl" stroke-linecap="round">
      <circle r="98" fill="#fff5de"/>
      <path d="M0 0C16-24 35 12 10 26C-33 50-63-17-23-41C42-81 98 14 37 59C-42 119-129 1-53-76C15-139 123-64 93 29" fill="none" stroke="#763e17" stroke-width="18"/>
@@ -364,6 +432,39 @@ footer{color:#ffeedc;background:linear-gradient(transparent,#080608 16%)}
         </g>
        </g>
       </g>
+      <!-- 두 번 톡 · 분홍 하트가 비치는 호박빛 눈 -->
+      <g id="heart" class="expression" transform="translate(803 892) rotate(19)">
+       <use href="#heartEye" transform="translate(-194 0)"/>
+       <use href="#heartEye" transform="translate(209 0) scale(-1 1)"/>
+       <g transform="translate(13 176)">
+        <path fill="#fa8379" stroke="#5e161c" stroke-width="8" d="M-73-19Q0 6 74-19Q71 50 2 52Q-48 55-73-19Z"/>
+        <path fill="#ffa497" d="M-43 25Q-1 7 55 21Q8 73-43 25Z"/>
+       </g>
+      </g>
+      <!-- 볼을 쓰다듬을 때 · 눈 밑까지 번지는 홍조와 오므린 입 -->
+      <g id="shy" class="expression" transform="translate(803 892) rotate(19)">
+       <use href="#shyEye" transform="translate(-195 0)"/>
+       <use href="#shyEye" transform="translate(212 0) scale(-1 1)"/>
+       <ellipse cx="8" cy="119" rx="353" ry="111" fill="url(#flush)"/>
+       <g stroke="#d25659" stroke-width="4.6" opacity=".68">
+        <path d="M-268 108l24 40M-242 105l23 42M-216 104l22 43M-189 104l19 42M-160 101l17 40M-133 100l14 38M-106 99l11 39M-78 97l10 37M-49 96l6 32M-20 94l5 32"/>
+        <path d="M275 108l-24 40M249 105l-23 42M223 104l-22 43M196 104l-19 42M167 101l-17 40M140 100l-14 38M113 99l-11 39M85 97l-10 37M56 96l-6 32M27 94l-5 32"/>
+       </g>
+       <path fill="none" stroke="#501017" stroke-width="9" d="M-67 199Q-60 178-40 193Q-12 212 12 197Q39 211 64 191Q81 179 86 199"/>
+       <path fill="none" stroke="#f79da1" stroke-width="6" d="M-8 211Q15 216 30 211"/>
+      </g>
+      <!-- 단발 흔들기 · 커진 흰자와 작은 동공 -->
+      <g id="surprised" class="expression" transform="translate(803 892) rotate(19)">
+       <use href="#wideEye" transform="translate(-194 0)"/>
+       <use href="#wideEye" transform="translate(209 0) scale(-1 1)"/>
+       <use href="#roundMouth" transform="translate(15 205) scale(1.04)"/>
+      </g>
+      <!-- 1분 무입력 · 처진 눈꺼풀과 작은 하품 -->
+      <g id="sleepy" class="expression" transform="translate(803 892) rotate(19)">
+       <use href="#droopingEye" transform="translate(-194 5) rotate(-4)"/>
+       <use href="#droopingEye" transform="translate(209 5) scale(-1 1) rotate(-4)"/>
+       <use href="#roundMouth" transform="translate(13 200) scale(.9)"/>
+      </g>
       <!-- 아바타의 왼쪽 바깥 웨이브, 볼 옆 컬과 어깨로 내려오는 속머리 -->
       <g id="hair-left">
        <path fill="url(#scarlet)" stroke="#20030c" stroke-width="11" d="M586 113C401 281 161 633 355 831C246 681 361 541 400 446C393 583 336 724 236 672Q291 761 387 680Q326 906 418 1030L479 941Q383 577 660 234"/>
@@ -418,6 +519,17 @@ footer{color:#ffeedc;background:linear-gradient(transparent,#080608 16%)}
         <g class="whisp"><path fill="url(#scarlet)" stroke="#430319" stroke-width="11" d="M1072 632Q1117 849 1240 851Q1177 818 1122 651"/></g>
         <g class="loose"><path fill="url(#scarlet)" stroke="#430319" stroke-width="10" d="M910 604Q925 791 1014 824Q972 773 951 624"/></g>
        </g>
+      </g>
+      <g id="heart-glints" class="expression">
+       <use href="#littleHeart" transform="translate(270 565) rotate(-15) scale(.52)"/>
+       <use href="#littleHeart" transform="translate(418 509) rotate(20) scale(.32)"/>
+       <use href="#littleHeart" transform="translate(1420 472) rotate(22) scale(.76)"/>
+       <use href="#littleHeart" transform="translate(170 780) rotate(-16) scale(.37)"/>
+       <use href="#glint" transform="translate(340 706) scale(.96)"/>
+       <use href="#glint" transform="translate(439 1102) scale(.92)"/>
+      </g>
+      <g id="shy-heart" class="expression">
+       <use href="#littleHeart" transform="translate(1450 938) rotate(18) scale(.57)"/>
       </g>
       <!-- 정수리의 갈라짐, 얇은 눈썹 -->
       <g id="crown">
@@ -531,6 +643,10 @@ footer{color:#ffeedc;background:linear-gradient(transparent,#080608 16%)}
   let hasMotion = false;
   function mood(name, duration) {
     clearTimeout(restore);
+    if (name === 'dizzy') {
+      resetSingle();
+      armIdle();
+    }
     if (scene.dataset.mood !== name) {
       scene.dataset.mood = name;
       $('greeting').textContent = greetings[name];
@@ -637,14 +753,155 @@ footer{color:#ffeedc;background:linear-gradient(transparent,#080608 16%)}
   face.addEventListener('pointerup',e => {
     if (!pointer || pointer.id !== e.pointerId) return;
     trackStroke(e);
-    if (isTap(pointer,e)) tap(e.clientX,e.clientY);
+    if (isTap(pointer,e)) faceTap(e.clientX,e.clientY);
     pointer = null;
   });
   face.addEventListener('lostpointercapture',e => { if (pointer?.id===e.pointerId) pointer=null; });
-  face.addEventListener('click', e => { if(e.detail===0) tap(innerWidth/2,innerHeight/2); });
+  face.addEventListener('click', e => { if(e.detail===0) faceTap(innerWidth/2,innerHeight/2); });
   face.addEventListener('keydown',e => {
     if (e.key==='Enter' || e.key===' ') { e.preventDefault(); face.click(); }
   });
+
+  // 시트 1의 추가 반응. 기존 탭과 머리 쓰다듬기 판정이 끝난 뒤 구분한다.
+  Object.assign(greetings, {
+    heart:'정말 좋아해!', shy:'으응… 부끄러워!', surprised:'앗, 깜짝이야!', sleepy:'하암… 졸려…'
+  });
+  const idleMs = 60_000, doubleTapMs = 360;
+  let previousTap = null, idleTimer;
+  const held = new Set();
+
+  function armIdle() {
+    clearTimeout(idleTimer);
+    if (held.size || document.hidden || !shade.hidden) return;
+    idleTimer = setTimeout(() => {
+      if (held.size || document.hidden || !shade.hidden) return;
+      previousTap = null;
+      mood('sleepy');
+      $('hint').textContent = '화면을 톡 눌러 깨워 주세요';
+    }, idleMs);
+  }
+
+  function wakeOnContact(e) {
+    const sleepy = scene.dataset.mood === 'sleepy';
+    if (sleepy) rest();
+    if (e.type === 'pointerdown') {
+      held.add(e.pointerId);
+      // 첫 터치는 깨우는 용도다. 설정 버튼은 그대로 동작한다.
+      if (sleepy && face.contains(e.target)) e.stopPropagation();
+    } else if (e.type === 'pointerup' || e.type === 'pointercancel') {
+      held.delete(e.pointerId);
+    }
+    armIdle();
+  }
+  for (const type of ['pointerdown','pointerup','pointercancel','keydown']) {
+    document.addEventListener(type,wakeOnContact,true);
+  }
+
+  function faceTap(x,y) {
+    const now = performance.now();
+    const near = previousTap && Math.hypot(x-previousTap.x,y-previousTap.y) <= 56;
+    if (near && now-previousTap.time <= doubleTapMs && scene.dataset.mood === 'smile') {
+      previousTap = null;
+      mood('heart',2100);
+      $('hint').textContent = '볼도 살살 쓰다듬어 보세요';
+      sparkle(x+26,y-9,'♥');
+      sparkle(x-19,y-27,'♥');
+    } else {
+      previousTap = {x,y,time:now};
+      tap(x,y);
+    }
+  }
+
+  // SVG의 실제 볼 중심을 사용한다. 얼굴 기울기와 숨쉬기 움직임도 반영한다.
+  function cheekAt(e) {
+    const point = new DOMPoint(e.clientX,e.clientY);
+    for (const cheek of $('cheeks').children) {
+      const matrix = cheek.getScreenCTM();
+      if (!matrix) continue;
+      const p = point.matrixTransform(matrix.inverse());
+      if ((p.x/179)**2 + (p.y/116)**2 <= 1) return cheek;
+    }
+    return null;
+  }
+  face.addEventListener('pointerdown', e => {
+    if (pointer?.id === e.pointerId && !pointer.hair) pointer.cheek = cheekAt(e);
+  });
+  function cheekStroke(e) {
+    if (!pointer?.cheek || pointer.id !== e.pointerId || scene.dataset.mood === 'dizzy') return;
+    const distance = Math.hypot(e.clientX-pointer.x,e.clientY-pointer.y);
+    const elapsed = e.timeStamp-pointer.time;
+    if (distance < 13 || elapsed < 85 || distance > .75*elapsed) return;
+    if (pointer.cheek !== cheekAt(e)) return;
+    pointer.stroked = true;
+    previousTap = null;
+    mood('shy',1900);
+    $('hint').textContent = '볼이 발그레해졌어요';
+  }
+  face.addEventListener('pointermove',cheekStroke);
+  face.addEventListener('pointerup',cheekStroke,true);
+
+  // 단발 충격은 원래의 왕복 흔들기 검출기와 독립적으로 관찰한다.
+  // 세게 밀고 멈출 때의 반동 1회는 허용하고, 추가 왕복이 있으면 취소한다.
+  const singlePeak = 12, settleMs = shakeRules.maxGap + 90;
+  let baseline, sampleTime, warmUntil, burst, settleTimer;
+  function resetSingle() {
+    clearTimeout(settleTimer);
+    baseline = burst = null;
+  }
+  function singleMotion(e) {
+    if (document.hidden || !shade.hidden || scene.dataset.mood === 'dizzy') {
+      resetSingle();
+      return;
+    }
+    const raw = vector(e.accelerationIncludingGravity);
+    const sample = raw || vector(e.acceleration);
+    if (!sample) return;
+    const t = e.timeStamp, dt = t-sampleTime;
+    if (!baseline || dt<0 || dt>400) {
+      resetSingle();
+      sampleTime=t;
+      warmUntil=t+shakeRules.warmup;
+      baseline=[...sample];
+      return;
+    }
+    if (dt < (options.savePower ? 32 : 10)) return;
+    sampleTime=t;
+    const a=sample.map((v,i)=>raw ? v-baseline[i] : v);
+    const magnitude=Math.hypot(...a);
+    const alpha=dt/(shakeRules.gravityTime+dt);
+    if (raw) for(let i=0;i<3;i++) baseline[i]+=alpha*a[i];
+    if (t<warmUntil || magnitude<4) return;
+
+    clearTimeout(settleTimer);
+    if (!burst || t-burst.last>settleMs) {
+      burst={start:t, gravity:raw ? baseline.map((v,i)=>v-alpha*a[i]) : null};
+    }
+    burst.last=t;
+    const span=t-burst.start;
+    if (span>300 || burst.repeated) return;
+    if (!burst.axis && magnitude>=singlePeak && span<=120) {
+      burst.axis=a.map(v=>v/magnitude);
+    }
+    if (!burst.axis) return;
+    const projected=a.reduce((sum,v,i)=>sum+burst.axis[i]*v,0);
+    if (projected < -4) burst.reversed=true;
+    if (burst.reversed && projected>4) {
+      burst.repeated=true;
+      return;
+    }
+    settleTimer=setTimeout(()=>{
+      const candidate=burst;
+      burst=null;
+      if (!candidate || document.hidden || !shade.hidden || scene.dataset.mood==='dizzy') return;
+      // 기기를 들어 세우는 등 중력 방향이 크게 변한 동작은 제외한다.
+      if (candidate.gravity && Math.hypot(...baseline.map((v,i)=>v-candidate.gravity[i]))>6) return;
+      previousTap=null;
+      pointer=null;
+      armIdle();
+      mood('surprised',1650);
+      $('hint').textContent='휴, 이제 괜찮아요';
+    },settleMs);
+  }
 
   // 시간 기반 저역 통과 필터로 중력 제거. 첫 가속 방향을 기준으로 반대 방향 피크만 누적.
   function createShakeDetector() {
@@ -710,6 +967,8 @@ footer{color:#ffeedc;background:linear-gradient(transparent,#080608 16%)}
   function stopSensor() {
     clearTimeout(sensorTimer);
     window.removeEventListener('devicemotion',onMotion);
+    window.removeEventListener('devicemotion',singleMotion);
+    resetSingle();
     listening=false;
     hasMotion=false;
   }
@@ -730,6 +989,7 @@ footer{color:#ffeedc;background:linear-gradient(transparent,#080608 16%)}
     listening=true;
     status('센서를 확인하고 있어요…',false);
     window.addEventListener('devicemotion',onMotion,{passive:true});
+    window.addEventListener('devicemotion',singleMotion,{passive:true});
     sensorTimer=setTimeout(()=>{
       if (!hasMotion) {
         stopSensor();
@@ -773,6 +1033,9 @@ footer{color:#ffeedc;background:linear-gradient(transparent,#080608 16%)}
     rest();
     scene.classList.toggle('paused',open);
     shade.hidden=!open;
+    previousTap=null;
+    resetSingle();
+    armIdle();
     scene.inert=open;
     detectShake=createShakeDetector();
     if(open) {
@@ -801,6 +1064,9 @@ footer{color:#ffeedc;background:linear-gradient(transparent,#080608 16%)}
   });
 
   function suspend() {
+    held.clear();
+    previousTap=null;
+    clearTimeout(idleTimer);
     pointer=null;
     rest();
     scene.classList.add('paused');
@@ -809,6 +1075,7 @@ footer{color:#ffeedc;background:linear-gradient(transparent,#080608 16%)}
   }
   function resume() {
     if(document.hidden) return;
+    armIdle();
     scene.classList.toggle('paused',!shade.hidden);
     startSensor();
     syncWake();
@@ -820,6 +1087,40 @@ footer{color:#ffeedc;background:linear-gradient(transparent,#080608 16%)}
   resume();
 })();
 
+</script>
+<script>
+// Offline support runs separately from the portrait, gestures and sensor code.
+(() => {
+  if (!window.isSecureContext || !('serviceWorker' in navigator) ||
+      !['http:', 'https:'].includes(location.protocol)) return;
+  const sw = navigator.serviceWorker;
+  let timer, reloading = false;
+  async function connect(refresh) {
+    if (!navigator.onLine) return;
+    // An existing worker can answer immediately, even during re-registration.
+    if (refresh) sw.controller?.postMessage('miho:check');
+    try {
+      const registration = await sw.register('./sw.js', {updateViaCache:'none'});
+      if (refresh && registration.active) await registration.update();
+    } catch (error) {
+      if (navigator.onLine) console.warn('미호 오프라인 등록 또는 업데이트 실패', error);
+    }
+  }
+  function resumeCheck() {
+    clearTimeout(timer);
+    if (!document.hidden) timer = setTimeout(() => connect(true), 600);
+  }
+  sw.addEventListener('message', event => {
+    if (event.source === sw.controller && event.data === 'miho:updated' && !reloading) {
+      reloading = true;
+      location.reload();
+    }
+  });
+  window.addEventListener('online', resumeCheck);
+  document.addEventListener('visibilitychange', resumeCheck);
+  window.addEventListener('pageshow', event => { if (event.persisted) resumeCheck(); });
+  connect(false);
+})();
 </script>
 </body>
 </html>
