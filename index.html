@@ -940,13 +940,24 @@ output{color:#c63e61;font-weight:750}
 #mihoPhoto button:disabled {opacity:.55}
 #mihoPhoto img {display:block;width:100%;max-height:53dvh;object-fit:contain;border-radius:.5rem}
 #mihoPhoto img[hidden] {display:none}
+#mihoPhoto textarea {display:block;box-sizing:border-box;width:100%;margin:.35rem 0 .2rem;padding:.5rem;font:inherit;font-size:16px;color:#161216;background:#fff;border-radius:.45rem;resize:vertical}
+#mihoPhotoServer {margin:.45rem 0 .85rem}
+#mihoPhotoServer summary {cursor:pointer}
+#mihoPhotoHelp {margin:.3rem 0;color:#f3d5d6;font-size:.88rem}
 </style>
 <button type="button" id="mihoPhotoOpen" aria-haspopup="dialog">사진 만들기</button>
 <dialog id="mihoPhoto" aria-labelledby="mihoPhotoTitle">
   <h2 id="mihoPhotoTitle">미호 사진 만들기</h2>
   <p>PC와 A23에서 Tailscale을 켜야 해.</p>
-  <label for="mihoPhotoAddress">Tailscale Serve 주소</label>
-  <input id="mihoPhotoAddress" type="url" placeholder="https://기기.테일넷.ts.net" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <details id="mihoPhotoServer" open>
+    <summary>Tailscale 주소 설정</summary>
+    <label for="mihoPhotoAddress">Tailscale Serve 주소</label>
+    <input id="mihoPhotoAddress" type="url" inputmode="url" placeholder="https://기기.테일넷.ts.net" autocomplete="off" autocapitalize="off" spellcheck="false">
+    <button type="button" id="mihoPhotoSaveAddress">주소 저장</button>
+  </details>
+  <label for="mihoPhotoDescription">사진 설명 (선택)</label>
+  <textarea id="mihoPhotoDescription" rows="3" maxlength="400" placeholder="예: 비 오는 밤, 가죽 재킷, 가로등 아래"></textarea>
+  <p id="mihoPhotoHelp">비워 두면 기본 카페 사진을 만들어요.</p>
   <button type="button" id="mihoPhotoGenerate">사진 한 장 만들기</button>
   <button type="button" id="mihoPhotoClose">닫기</button>
   <p id="mihoPhotoStatus" role="status" aria-live="polite"></p>
@@ -958,6 +969,7 @@ output{color:#c63e61;font-weight:750}
   const workflow = {"1":{"class_type":"CheckpointLoaderSimple","inputs":{"ckpt_name":"RealVisXL_V5.0_fp16.safetensors"}},"2":{"class_type":"CLIPTextEncode","inputs":{"clip":["1",1],"text":"high quality real DSLR photograph, adult Korean woman in her late twenties, long scarlet red wavy hair, amber brown eyes, rose pink lips, ONE thin chain with ONE tiny red heart pendant at the center of her upper chest, visible necklace, no other jewelry, realistic pores and subtle skin texture, upper-body waist-up portrait, entire head and upper torso visible, both shoulders in frame, looking directly at camera, cream ribbed knit sweater with open round collar, seated by a cafe window with a coffee cup on a nearby table, one forearm resting on the table, slight turn to camera, soft daylight, gentle relaxed smile"}},"3":{"class_type":"CLIPTextEncode","inputs":{"clip":["1",1],"text":"close-up headshot, cropped head, cropped shoulders, illustration, painting, plastic skin, changed face, multiple necklaces, duplicate pendants, gold pendant, oversized heart, embroidered heart, extra person, watermark, text, malformed hands, child, teen"}},"4":{"class_type":"EmptyLatentImage","inputs":{"width":832,"height":1024,"batch_size":1}},"5":{"class_type":"KSampler","inputs":{"model":["12",0],"seed":253619,"steps":30,"cfg":4.5,"sampler_name":"ddpm","scheduler":"karras","positive":["12",1],"negative":["12",2],"latent_image":["4",0],"denoise":1}},"6":{"class_type":"VAEDecode","inputs":{"samples":["5",0],"vae":["1",2]}},"7":{"class_type":"SaveImage","inputs":{"images":["6",0],"filename_prefix":"miho_a23_cafe"}},"8":{"class_type":"LoadImage","inputs":{"image":"miho_face.png"}},"9":{"class_type":"InstantIDModelLoader","inputs":{"instantid_file":"ip-adapter.bin"}},"10":{"class_type":"InstantIDFaceAnalysis","inputs":{"provider":"CPU"}},"11":{"class_type":"ControlNetLoader","inputs":{"control_net_name":"instantid_controlnet.safetensors"}},"12":{"class_type":"ApplyInstantID","inputs":{"instantid":["9",0],"insightface":["10",0],"control_net":["11",0],"image":["8",0],"model":["1",0],"positive":["2",0],"negative":["3",0],"weight":0.8,"start_at":0,"end_at":1,"image_kps":["13",0]}},"13":{"class_type":"LoadImage","inputs":{"image":"miho_instantid_trio_20261217_125605_guide.png"}}};
   const byId = id => document.getElementById(id);
   const dialog = byId('mihoPhoto'), address = byId('mihoPhotoAddress');
+  const server = byId('mihoPhotoServer'), description = byId('mihoPhotoDescription');
   const button = byId('mihoPhotoGenerate'), status = byId('mihoPhotoStatus'), img = byId('mihoPhotoResult');
   const key = 'miho-face:photo-serve-v1';
   let lastImage = null;
@@ -978,10 +990,26 @@ output{color:#c63e61;font-weight:750}
     if (!response.ok) throw new Error('서버 응답 오류 (' + response.status + ')');
     return response;
   }
+  function rememberOrigin(base) {
+    address.value = base;
+    try {
+      localStorage.setItem(key, base);
+      return true;
+    } catch (_) { return false; }
+  }
+  byId('mihoPhotoSaveAddress').addEventListener('click', () => {
+    if (busy) return;
+    const base = validatedOrigin(address.value);
+    if (!base) {status.textContent = 'https://로 시작하는 Tailscale Serve 주소(.ts.net)를 입력해 줘.'; return;}
+    const saved = rememberOrigin(base);
+    if (saved) server.open = false;
+    status.textContent = saved ? '이 기기에 주소를 저장했어.' : '이 브라우저에 저장할 수 없어. 지금 열린 화면에서만 사용할게.';
+  });
   byId('mihoPhotoOpen').addEventListener('click', () => {
-    if (!address.value) {
-      try { address.value = localStorage.getItem(key) || ''; } catch (_) {}
-    }
+    let saved = null;
+    try { saved = validatedOrigin(localStorage.getItem(key) || ''); } catch (_) {}
+    if (!address.value && saved) address.value = saved;
+    server.open = !saved;
     if (!dialog.open) dialog.showModal();
   });
   byId('mihoPhotoClose').addEventListener('click', () => dialog.close());
@@ -989,17 +1017,23 @@ output{color:#c63e61;font-weight:750}
   button.addEventListener('click', async () => {
     if (busy) return;
     const base = validatedOrigin(address.value);
-    if (!base) {status.textContent = 'https://로 시작하는 Tailscale Serve 주소(.ts.net)를 입력해 줘.'; return;}
+    if (!base) {server.open = true;status.textContent = 'https://로 시작하는 Tailscale Serve 주소(.ts.net)를 입력해 줘.'; return;}
+    if (rememberOrigin(base)) server.open = false;
     if (!navigator.onLine) {status.textContent = '인터넷과 Tailscale 연결을 확인해 줘.'; return;}
     busy = true;
     button.disabled = true;
     address.disabled = true;
+    description.disabled = true;
     status.textContent = 'PC에 연결하는 중…';
     let sent = false;
     try {
       await request(base, '/system_stats');
-      try { localStorage.setItem(key, base); } catch (_) {}
       const graph = JSON.parse(JSON.stringify(workflow));
+      const style = description.value.trim().replace(/\s+/g, ' ').slice(0, 400);
+      if (style) {
+        graph['2'].inputs.text = style + ', adult Korean woman in her late twenties, long scarlet red wavy hair, amber brown eyes, rose pink lips, one small red heart pendant, same Miho face as the reference';
+        graph['3'].inputs.text = 'different face, changed face, duplicate necklace, extra pendant, malformed hands, watermark, text, child, teen';
+      }
       graph['5'].inputs.seed = crypto.getRandomValues(new Uint32Array(1))[0];
       const payload = {prompt:graph, client_id:crypto.randomUUID()};
       sent = true;
@@ -1036,6 +1070,7 @@ output{color:#c63e61;font-weight:750}
       busy = false;
       button.disabled = false;
       address.disabled = false;
+      description.disabled = false;
     }
   });
 })();
