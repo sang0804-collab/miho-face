@@ -344,7 +344,17 @@ output{color:#c63e61;font-weight:750}
   const hints = ['얼굴을 톡 눌러 보세요','머리를 살살 쓰다듬어 보세요','폰을 가볍게 두세 번 흔들어 보세요'];
   let restore, hintIndex = 0, pointer = null, lastPuff = -Infinity;
   let hasMotion = false;
+  let talkMood = null;
+  document.addEventListener('miho-conversation-state', e => {
+    const phase = e.detail;
+    talkMood = ({listening:'surprised',thinking:'crescent',speaking:'smile'})[phase] || null;
+    if(talkMood) mood(talkMood); else rest();
+    if(phase === 'listening') $('greeting').textContent='듣고 있어…';
+    if(phase === 'thinking') $('greeting').textContent='생각하는 중…';
+    if(phase === 'speaking') $('greeting').textContent='말하는 중…';
+  });
   function mood(name, duration) {
+    if(talkMood && name !== talkMood) return;
     clearTimeout(followUp);
     clearTimeout(restore);
     if (name === 'dizzy') {
@@ -1223,6 +1233,9 @@ output{color:#c63e61;font-weight:750}
   dialog.addEventListener('pointerdown', e => e.stopPropagation());
   button.addEventListener('click', async () => {
     if (busy) return;
+    if (document.documentElement.dataset.mihoChatPending==='yes') {
+      status.textContent='미호가 대화 답장을 만드는 중이야. 답장이 끝난 뒤 사진을 만들어 줘.';return;
+    }
     if(poseLoading){status.textContent='참고 사진이 준비될 때까지 잠깐 기다려 줘.';return;}
     const chosenPose=poseBlob;
     const strength=Number(poseStrength.value), faceMode=faceStrength.value;
@@ -1319,6 +1332,184 @@ output{color:#c63e61;font-weight:750}
       english.disabled = negative.disabled = posePick.disabled = poseClear.disabled = poseStrength.disabled = faceStrength.disabled = false;
     }
   });
+})();
+</script>
+
+<style>
+ #mihoTalkOpen{position:fixed;z-index:10;right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));padding:.65rem .9rem;border:1px solid #ffb1a5;border-radius:999px;background:#4e1725;color:#fff;font-weight:bold}
+ #mihoTalk{position:fixed;box-sizing:border-box;z-index:14;right:max(12px,env(safe-area-inset-right));bottom:max(64px,calc(env(safe-area-inset-bottom) + 50px));width:min(91vw,25rem);max-height:49dvh;overflow:auto;padding:.85rem;border:1px solid #e87884;border-radius:1rem;background:#321825f5;color:#fff;text-align:left}
+ #mihoTalk [hidden],#mihoTalk[hidden]{display:none!important}
+ #mihoTalk h2{margin:0 0 .3rem;font-size:1.08em}
+ #mihoTalk button{padding:.5rem .65rem;margin:.22rem .2rem .22rem 0;border:1px solid #ecc0c0;border-radius:.55rem;color:#fff;background:#6a2740}
+ #mihoTalk button:disabled{opacity:.55}
+ #mihoTalk textarea{display:block;box-sizing:border-box;width:100%;font-size:16px;margin:.3rem 0;padding:.35rem;border-radius:.35rem;color:#1c1217;background:#fff}
+ #mihoTalk p{white-space:pre-wrap;overflow-wrap:anywhere;margin:.35rem 0}
+ #mihoTalk .mihoTalkPrivacy{font-size:.78rem;color:#f6d8db}
+ #mihoTalkStatus{color:#f6d8db;font-size:.9rem;min-height:1.2em}
+ #scene[data-talk=speaking]:not(.eco) #smile{transform-box:fill-box;transform-origin:center;animation:mihoTalkMove .28s ease-in-out infinite alternate}
+ @keyframes mihoTalkMove{to{transform:scaleY(.89)}}
+ @media(prefers-reduced-motion:reduce){#scene[data-talk=speaking] #smile{animation:none!important}}
+</style>
+<button type="button" id="mihoTalkOpen" aria-controls="mihoTalk" aria-expanded="false">미호와 대화</button>
+<section id="mihoTalk" aria-labelledby="mihoTalkTitle" hidden>
+  <h2 id="mihoTalkTitle">미호와 대화</h2>
+  <p class="mihoTalkPrivacy">녹음은 숙소 PC에서만 글자로 바꿔. 인식된 글을 확인하고 보내기를 눌러 줘.</p>
+  <form id="mihoTalkForm">
+    <label for="mihoTalkText">미호에게 할 말</label>
+    <textarea id="mihoTalkText" maxlength="480" rows="2" placeholder="직접 쓰거나 말하기를 눌러 줘"></textarea>
+    <button type="button" id="mihoTalkMic" aria-pressed="false">말하기</button>
+    <button type="submit" id="mihoTalkSend">보내기</button>
+    <button type="button" id="mihoTalkReplay" hidden>다시 듣기</button>
+    <button type="button" id="mihoTalkClose">닫기</button>
+  </form>
+  <p id="mihoTalkStatus" role="status" aria-live="polite"></p>
+  <p id="mihoTalkHeard"></p>
+  <p id="mihoTalkAnswer" aria-live="polite"></p>
+</section>
+<script>
+
+(() => {
+  'use strict';
+  const $=id=>document.getElementById(id);
+  const panel=$('mihoTalk'), open=$('mihoTalkOpen'), field=$('mihoTalkText'), form=$('mihoTalkForm');
+  const mic=$('mihoTalkMic'), send=$('mihoTalkSend'), replay=$('mihoTalkReplay'), status=$('mihoTalkStatus');
+  const answer=$('mihoTalkAnswer'), heard=$('mihoTalkHeard'), scene=$('scene');
+  const strings={listening:'듣고 있어…',thinking:'생각하는 중…',speaking:'말하는 중…'};
+  let state='idle', epoch=0, media, recorder, timer, pending, clip, context, player;
+  const history=[];
+  function phase(next,text=''){
+    state=next;
+    scene.dataset.talk=next;
+    document.dispatchEvent(new CustomEvent('miho-conversation-state',{detail:next}));
+    status.textContent=text || strings[next] || '';
+    const working=next==='thinking'||next==='requesting';
+    mic.disabled=working;send.disabled=working||next==='listening';
+    replay.disabled=working||next==='listening';
+    mic.textContent=next==='listening'?'녹음 끝내기':'말하기';
+    mic.setAttribute('aria-pressed',String(next==='listening'));
+  }
+  function host(){
+    try {
+      const u=new URL(localStorage.getItem('miho-face:photo-serve-v1')||'');
+      if(u.protocol==='https:'&&/^[a-z0-9-]+\.[a-z0-9-]+\.ts\.net$/.test(u.hostname)&&!u.username&&!u.password&&!u.port&&u.pathname==='/'&&!u.hash&&!u.search)return u.origin;
+    } catch (_) {}
+    throw new Error('사진 만들기에서 Tailscale Serve 주소를 먼저 저장해 줘.');
+  }
+  function audioReady(){
+    try {
+      const AC=window.AudioContext||window.webkitAudioContext;
+      if(AC&&(!context||context.state==='closed'))context=new AC();
+      if(context?.state==='suspended')context.resume().catch(()=>{});
+    } catch (_) {}
+  }
+  function stopMedia(){
+    clearTimeout(timer);
+    if(recorder?.state==='recording'){try{recorder.stop();}catch(_){}}
+    media?.getTracks().forEach(t=>t.stop()); media=null;recorder=null;
+  }
+  function stopAudio(){
+    if(player){player.onended=null;try{player.stop();}catch(_){}player=null;}
+  }
+  function close(){
+    ++epoch; pending?.abort();pending=null;stopMedia();stopAudio();panel.hidden=true;
+    open.setAttribute('aria-expanded','false');phase('idle');
+  }
+  async function api(path,body,kind,timeout){
+    const base=host();
+    const ctl=new AbortController();pending=ctl;
+    if(path==='chat')document.documentElement.dataset.mihoChatPending='yes';
+    const t=setTimeout(()=>ctl.abort(),timeout);
+    try{
+      const r=await fetch(base+'/miho/a23/'+path,{method:'POST',body,headers:{'Content-Type':kind},
+        credentials:'omit',mode:'cors',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',signal:ctl.signal});
+      const data=await r.json().catch(()=>({}));
+      if(!r.ok){
+        const messages={busy:'PC가 다른 대화를 처리 중이야. 잠깐 뒤 다시 해 줘.',photo_busy:'PC에서 사진을 만드는 중이야. 사진이 끝나면 다시 말해 줘.',
+          no_speech:'말을 알아듣지 못했어. 다시 녹음하거나 글로 써 줘.',stt:'PC 음성 인식을 완료하지 못했어. 글로 보내 줘.',
+          model:'PC의 14B 미호에 연결하지 못했어. Ollama가 켜져 있는지 확인해 줘.',input:'내용을 짧게 다시 보내 줘.'};
+        throw new Error(messages[data.error]||'PC 대화 연결 오류 ('+r.status+'). Tailscale과 PC 상태를 확인해 줘.');
+      }
+      return data;
+    } catch(e) {
+      if(e instanceof TypeError||e.name==='AbortError')throw new Error('PC 연결이 끊겼거나 시간이 오래 걸렸어. Tailscale과 PC를 확인해 줘.');
+      throw e;
+    } finally {
+      clearTimeout(t);if(pending===ctl)pending=null;
+      if(path==='chat')delete document.documentElement.dataset.mihoChatPending;
+    }
+  }
+  async function play(n){
+    if(!clip||n!==epoch)return;
+    try {
+      if(!context||context.state!=='running')throw Error();
+      const decoded=await context.decodeAudioData(clip.slice(0));
+      if(n!==epoch||panel.hidden)return;
+      stopAudio();const node=context.createBufferSource();node.buffer=decoded;node.connect(context.destination);
+      player=node;node.onended=()=>{if(player===node){player=null;phase('idle');}};
+      node.start();phase('speaking');
+    } catch(_) {if(n===epoch)phase('idle','음성이 자동 재생되지 않았어. 다시 듣기를 눌러 줘.');}
+  }
+  form.addEventListener('submit',async e=>{
+    e.preventDefault();
+    if(['thinking','requesting','listening'].includes(state))return;
+    const text=field.value.trim();
+    if(!text||text.length>480){field.focus();return;}
+    audioReady();stopAudio();clip=null;replay.hidden=true;
+    const n=++epoch;phase('thinking');
+    try{
+      const data=await api('chat',JSON.stringify({text,history}),'application/json',255000);
+      if(n!==epoch)return;
+      if(typeof data.reply!=='string'||!data.reply||data.reply.length>380)throw new Error('PC 응답을 확인하지 못했어.');
+      history.push({role:'user',content:text},{role:'assistant',content:data.reply});
+      if(history.length>8)history.splice(0,2);
+      heard.textContent='나: '+text;answer.textContent='미호: '+data.reply;
+      if(field.value.trim()===text)field.value='';
+      phase('idle');
+      if(typeof data.audio_wav==='string'&&data.audio_wav.length<4_700_000){
+        try{clip=Uint8Array.from(atob(data.audio_wav),ch=>ch.charCodeAt(0)).buffer;}catch(_){}
+        if(clip){replay.hidden=false;await play(n);}
+      }
+      if(!clip)phase('idle','글 답장은 받았지만 PC 목소리를 불러오지 못했어.');
+    }catch(e){if(n===epoch){phase('idle',e.message);field.focus();}}
+  });
+  mic.addEventListener('click',async()=>{
+    if(state==='listening'){stopMedia();return;}
+    if(['thinking','requesting'].includes(state))return;
+    const candidates=['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg;codecs=opus'];
+    const kind=typeof MediaRecorder==='function'?candidates.find(x=>MediaRecorder.isTypeSupported(x)):null;
+    if(!kind||!navigator.mediaDevices?.getUserMedia){phase('idle','이 브라우저에서는 녹음이 안 돼. 글로 써 줘.');field.focus();return;}
+    try{host();}catch(e){phase('idle',e.message);return;}
+    stopAudio();const n=++epoch;phase('requesting','마이크 권한을 확인하는 중…');
+    try{
+      const found=await navigator.mediaDevices.getUserMedia({video:false,audio:{echoCancellation:true,noiseSuppression:true,channelCount:1}});
+      if(n!==epoch){found.getTracks().forEach(t=>t.stop());return;}
+      media=found;const current=new MediaRecorder(found,{mimeType:kind,audioBitsPerSecond:48000});
+      recorder=current;const pieces=[];
+      current.ondataavailable=e=>{if(e.data?.size)pieces.push(e.data);};
+      current.onerror=()=>{if(n===epoch){++epoch;stopMedia();phase('idle','녹음에 실패했어. 글로 써 줘.');field.focus();}};
+      current.onstop=async()=>{
+        stopMedia();if(n!==epoch||panel.hidden)return;
+        const type=kind.split(';')[0], data=new Blob(pieces,{type});
+        if(!data.size||data.size>1_200_000){phase('idle','녹음이 비어 있거나 너무 길어. 글로 써 줘.');field.focus();return;}
+        phase('thinking','음성을 글자로 바꾸는 중…');
+        try{
+          const got=await api('transcribe',data,type,130000);
+          if(n!==epoch)return;
+          if(typeof got.text!=='string'||!got.text.trim())throw new Error('말을 알아듣지 못했어. 글로 써 줘.');
+          field.value=got.text.slice(0,480);phase('idle','인식된 글을 확인하고 보내기를 눌러 줘.');field.focus();
+        }catch(e){if(n===epoch){phase('idle',e.message);field.focus();}}
+      };
+      current.start(500);phase('listening');timer=setTimeout(stopMedia,15000);
+    }catch(_){if(n===epoch){stopMedia();phase('idle','마이크를 열 수 없어. 권한을 확인하거나 글로 써 줘.');field.focus();}}
+  });
+  replay.addEventListener('click',()=>{audioReady();play(epoch);});
+  open.addEventListener('click',()=>{if(!panel.hidden){close();return;}panel.hidden=false;open.setAttribute('aria-expanded','true');phase('idle');});
+  $('mihoTalkClose').addEventListener('click',close);
+  $('mihoPhotoOpen').addEventListener('click',()=>{
+    if(!panel.hidden && state!=='thinking')close();
+  });
+  document.addEventListener('visibilitychange',()=>{if(document.hidden&&['requesting','listening'].includes(state)){++epoch;stopMedia();phase('idle','녹음을 멈췄어.');}});
+  window.addEventListener('pagehide',close);
 })();
 </script>
 </body>
