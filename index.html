@@ -1464,7 +1464,7 @@ output{color:#c63e61;font-weight:750}
 
 <section id="mihoTalk" aria-labelledby="mihoTalkTitle" hidden>
   <h2 id="mihoTalkTitle">미호와 대화</h2>
-  <p class="mihoTalkPrivacy">녹음은 숙소 PC에서만 글자로 바꿔. 인식된 글을 확인하고 보내기를 눌러 줘.</p>
+  <p class="mihoTalkPrivacy">말하기를 누르면 녹음하고, 끝내면 미호가 목소리로 답해. 글로 보내면 글로만 답해.</p>
   <form id="mihoTalkForm">
     <label for="mihoTalkText">미호에게 할 말</label>
     <textarea id="mihoTalkText" maxlength="480" rows="2" placeholder="직접 쓰거나 말하기를 눌러 줘"></textarea>
@@ -1496,9 +1496,9 @@ output{color:#c63e61;font-weight:750}
   const footer=$('mihoFooter');
   const calendarToday=$('mihoCalendarToday'), calendarTomorrow=$('mihoCalendarTomorrow');
   const calendarConfirm=$('mihoCalendarConfirm'), calendarApprove=$('mihoCalendarApprove'), calendarCancel=$('mihoCalendarCancel');
-  let calendarPreview=null, typedOverride=null;
+  let calendarPreview=null, calendarPreviewVoice=false, typedOverride=null, turnVoice=false;
   function clearCalendar(){
-    calendarPreview=null;
+    calendarPreview=null;calendarPreviewVoice=false;
     calendarConfirm.hidden=true;
   }
   function fitTalkPanel() {
@@ -1511,7 +1511,7 @@ output{color:#c63e61;font-weight:750}
   const strings={listening:'듣고 있어…',thinking:'생각하는 중…',speaking:'말하는 중…'};
   let state='idle', epoch=0, media, recorder, timer, pending, context, player;
   let clips=new Map(), skipped=new Set(), nextClip=0, playKey=0, pumping=false, blocked=false, answering=false;
-  const history=[];
+  const history=[], voiceHistory=[]; // In-memory only, separate and sent only to private PC.
   let textStarted=false, timing=null, sendAt=0, clockTimer=0, rendering=false, startAt=0;
   const localElapsed=()=>Math.round((performance.now()-sendAt)*10)/10;
   function stamp(key,value=localElapsed()){
@@ -1589,7 +1589,7 @@ output{color:#c63e61;font-weight:750}
       credentials:'omit',mode:'cors',redirect:'error',cache:'no-store',referrerPolicy:'no-referrer',signal:ctl.signal});
     try{
       let r=await sendTo(path);
-      if(onStream && r.status===404)r=await sendTo('chat');
+      // Do not fall back to legacy /chat; it always synthesizes audio.
       if(!r.ok){
         const data=await r.json().catch(()=>({}));
         throw payloadError(data.error,r.status);
@@ -1638,8 +1638,10 @@ output{color:#c63e61;font-weight:750}
   function settle(){
     if(player&&rendering&&context?.state==='running'){if(state!=='speaking')phase('speaking');return;}
     if(blocked&&clips.size){phase('idle','자동 재생이 되지 않았어. 답변 듣기를 눌러 줘.');return;}
-    if(player||pumping||answering&&textStarted){phase('preparing','목소리 준비 중');return;}
+    if(player||pumping||answering&&textStarted&&turnVoice){phase('preparing','목소리 준비 중');return;}
+    if(answering&&textStarted){phase('idle');return;}
     if(answering){phase('thinking');return;}
+    if(!turnVoice){phase('idle');return;}
     phase('idle',!clips.size?'글로 답했지만 PC 답변 음성은 받지 못했어.':
       skipped.size?'답변 음성의 일부가 도착하지 않았어.':'');
   }
@@ -1746,32 +1748,35 @@ output{color:#c63e61;font-weight:750}
       clearTimeout(timer);if(pending===ctl)pending=null;
     }
   }
-  function showCalendar(data,n){
+  function showCalendar(data,n,voice){
     if(!['list','preview','clarify','applied','cancelled'].includes(data.kind))throw Error('일정 응답을 확인하지 못했어.');
     const msg=typeof data.message==='string'?data.message.slice(0,1800):'';
     if(!msg)throw Error('일정 응답을 확인하지 못했어.');
-    answer.textContent='미호: '+msg;
+    answer.textContent=!voice||data.kind==='preview'||data.kind==='clarify'?'미호: '+msg:'';
     if(data.kind==='preview'){
       if(typeof data.confirmation_id!=='string'||data.confirmation_id.length<16||data.confirmation_id.length>180)
         throw Error('일정 확인 번호를 받지 못했어.');
-      calendarPreview=data.confirmation_id;
+      calendarPreview=data.confirmation_id;calendarPreviewVoice=voice;
       calendarConfirm.hidden=false;
     }
     answering=false;
-    phase('idle',data.kind==='preview'?'내용을 확인한 뒤 변경 확인을 눌러 줘.':'');
-    if(data.audio_wav&&typeof data.audio_wav==='string')receiveAudio(0,data.audio_wav,n);
+    const hasAudio=voice&&typeof data.audio_wav==='string'&&!!data.audio_wav;
+    phase('idle',data.kind==='preview'?'내용을 확인한 뒤 변경 확인을 눌러 줘.':
+      voice&&!hasAudio?'일정 처리는 끝났지만 음성 안내를 받지 못했어.':'');
+    if(hasAudio)receiveAudio(0,data.audio_wav,n);
   }
   async function confirmCalendar(approve){
     if(!calendarPreview||answering||state==='listening'||state==='requesting')return;
-    const id=calendarPreview;
+    const id=calendarPreview,voice=calendarPreviewVoice;
     clearCalendar();
-    void audioReady();stopAudio();clips=new Map();skipped=new Set();nextClip=0;blocked=false;replay.hidden=true;
+    if(voice)void audioReady();
+    turnVoice=voice;stopAudio();clips=new Map();skipped=new Set();nextClip=0;blocked=false;replay.hidden=true;
     const n=++epoch;answering=true;phase('thinking',approve?'일정을 변경하는 중…':'일정 요청을 취소하는 중…');
     try{
-      const data=await calendar('confirm',{confirmation_id:id,approve});
+      const data=await calendar('confirm',{confirmation_id:id,approve,voice});
       if(n!==epoch)return;
       if(data.kind!==(approve?'applied':'cancelled'))throw Error('일정 변경 결과를 확인하지 못했어.');
-      showCalendar(data,n);
+      showCalendar(data,n,voice);
     }catch(e){if(n===epoch){answering=false;phase('idle',e.message);}}
   }
   calendarApprove.addEventListener('click',()=>void confirmCalendar(true));
@@ -1785,24 +1790,29 @@ output{color:#c63e61;font-weight:750}
   }
   calendarToday.addEventListener('click',()=>lookupCalendar('오늘 일정 알려줘'));
   calendarTomorrow.addEventListener('click',()=>lookupCalendar('내일 일정 알려줘'));
-  form.addEventListener('submit',async e=>{
+  form.addEventListener('submit',e=>{
     e.preventDefault();
     if(answering||['thinking','requesting','listening'].includes(state))return;
     const text=typedOverride||field.value.trim();
     if(!text||text.length>480){field.focus();return;}
+    void submitTurn(text,false);
+  });
+  async function submitTurn(text,voice){
+    if(!text||text.length>480)return;
     clearCalendar();
-    void audioReady();stopAudio();clips=new Map();skipped=new Set();nextClip=0;blocked=false;replay.hidden=true;
+    turnVoice=voice;stopAudio();clips=new Map();skipped=new Set();nextClip=0;blocked=false;replay.hidden=true;
     const n=++epoch;answering=true;textStarted=false;startTiming();phase('thinking');
     let reply='';
-    heard.textContent='나: '+text;answer.textContent='';
+    heard.textContent=voice?'':'나: '+text;answer.textContent='';
+    const turns=voice?voiceHistory:history;
     try{
       if(calendarIntent(text)){
         phase('thinking','일정을 확인하는 중…');
-        const data=await calendar('command',{text});
+        const data=await calendar('command',{text,voice});
         if(n!==epoch)return;
         if(data.kind!=='none'){
-          showCalendar(data,n);
-          if(field.value.trim()===text)field.value='';
+          showCalendar(data,n,voice);
+          if(!voice&&field.value.trim()===text)field.value='';
           return;
         }
         phase('thinking');
@@ -1811,22 +1821,22 @@ output{color:#c63e61;font-weight:750}
         if(n!==epoch)return;
         if(ev.type==='delta'){
           if(typeof ev.text!=='string'||reply.length+ev.text.length>380)throw payloadError('stream');
-          reply+=ev.text;answer.textContent='미호: '+reply;
+          reply+=ev.text;if(!voice)answer.textContent='미호: '+reply;
           if(!textStarted&&reply.trim()){textStarted=true;stamp('textFirstMs');settle();}
         } else if(ev.type==='text_done'){
           stamp('textDoneMs');
-        } else if(ev.type==='tts_start'){
+        } else if(voice&&ev.type==='tts_start'){
           stamp('ttsFirstStartArrivalMs');
           if(typeof ev.elapsed_s==='number'&&ev.elapsed_s>=0)stamp('ttsFirstStartServerMs',Math.round(ev.elapsed_s*1000));
           if(textStarted&&!rendering)settle();
-        } else if(ev.type==='audio'){
+        } else if(voice&&ev.type==='audio'){
           stamp('firstWavArrivalMs');
           receiveAudio(ev.index,ev.audio_wav,n);
-        } else if(ev.type==='audio_error'&&Number.isInteger(ev.index)&&ev.index>=0&&ev.index<=15&&!clips.has(ev.index)){
+        } else if(voice&&ev.type==='audio_error'&&Number.isInteger(ev.index)&&ev.index>=0&&ev.index<=15&&!clips.has(ev.index)){
           skipped.add(ev.index);void pump(n);
         }
       }
-      const legacy=await api('chat-stream',JSON.stringify({text,history}),'application/json',255000,receive);
+      const legacy=await api('chat-stream',JSON.stringify({text,history:turns,response_mode:voice?'voice':'text'}),'application/json',255000,receive);
       if(n!==epoch)return;
       if(legacy){
         receive({type:'delta',text:legacy.reply});
@@ -1834,22 +1844,22 @@ output{color:#c63e61;font-weight:750}
         if(legacy.audio_wav)receive({type:'audio',index:0,audio_wav:legacy.audio_wav});
       }
       if(!reply.trim())throw new Error('PC 답변을 확인하지 못했어.');
-      history.push({role:'user',content:text},{role:'assistant',content:reply});
-      if(history.length>8)history.splice(0,2);
-      if(field.value.trim()===text)field.value='';
+      turns.push({role:'user',content:text},{role:'assistant',content:reply});
+      if(turns.length>8)turns.splice(0,2);
+      if(!voice&&field.value.trim()===text)field.value='';
       const last=Math.max(nextClip,...clips.keys());
       for(let i=nextClip;i<last;i++)if(!clips.has(i))skipped.add(i);
       answering=false;settle();void pump(n);
     }catch(e){if(n===epoch){answering=false;stopAudio();phase('idle',e.message);field.focus();}}
-  });
+  }
   mic.addEventListener('click',async()=>{
-    if(state==='listening'){stopMedia();return;}
+    if(state==='listening'){void audioReady();stopMedia();return;}
     if(answering||['thinking','requesting'].includes(state))return;
     const candidates=['audio/webm;codecs=opus','audio/webm','audio/mp4','audio/ogg;codecs=opus'];
     const kind=typeof MediaRecorder==='function'?candidates.find(x=>MediaRecorder.isTypeSupported(x)):null;
     if(!kind||!navigator.mediaDevices?.getUserMedia){phase('idle','이 브라우저에서는 녹음이 안 돼. 글로 써 줘.');field.focus();return;}
     try{host();}catch(e){phase('idle',e.message);return;}
-    stopAudio();const n=++epoch;phase('requesting','마이크 권한을 확인하는 중…');
+    void audioReady();stopAudio();const n=++epoch;phase('requesting','마이크 권한을 확인하는 중…');
     try{
       const found=await navigator.mediaDevices.getUserMedia({video:false,audio:{echoCancellation:true,noiseSuppression:true,channelCount:1}});
       if(n!==epoch){found.getTracks().forEach(t=>t.stop());return;}
@@ -1866,7 +1876,7 @@ output{color:#c63e61;font-weight:750}
           const got=await api('transcribe',data,type,130000);
           if(n!==epoch)return;
           if(typeof got.text!=='string'||!got.text.trim())throw new Error('말을 알아듣지 못했어. 글로 써 줘.');
-          field.value=got.text.slice(0,480);phase('idle','인식된 글을 확인하고 보내기를 눌러 줘.');field.focus();
+          void submitTurn(got.text.trim().slice(0,480),true);
         }catch(e){if(n===epoch){phase('idle',e.message);field.focus();}}
       };
       current.start(500);phase('listening');timer=setTimeout(stopMedia,15000);
