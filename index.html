@@ -957,6 +957,7 @@ output{color:#c63e61;font-weight:750}
   </details>
   <label for="mihoPhotoDescription">사진 설명 (선택)</label>
   <textarea id="mihoPhotoDescription" rows="3" maxlength="400" placeholder="예: 비 오는 밤, 가죽 재킷, 가로등 아래"></textarea>
+  <p id="mihoPhotoTranslation" hidden aria-live="polite"></p>
   <p id="mihoPhotoHelp">비워 두면 기본 카페 사진을 만들어요.</p>
   <button type="button" id="mihoPhotoGenerate">사진 한 장 만들기</button>
   <button type="button" id="mihoPhotoClose">닫기</button>
@@ -981,6 +982,75 @@ output{color:#c63e61;font-weight:750}
           u.username || u.password || u.port || u.pathname !== '/' || u.search || u.hash) return null;
       return u.origin;
     } catch (_) { return null; }
+  }
+  const hasHangul = value => /\p{Script=Hangul}/u.test(value);
+  const quickKoEn = new Map([
+    ['비 오는 밤','rainy night'], ['비 오는 저녁','rainy evening'], ['비 내리는 밤','rainy night'],
+    ['검은 가죽 재킷','black leather jacket'], ['검정 가죽 재킷','black leather jacket'],
+    ['검은 가죽 자켓','black leather jacket'], ['가죽 재킷','leather jacket'],
+    ['가로등 아래','under a streetlight'], ['따뜻한 조명','warm lighting'],
+    ['카페 창가','by a cafe window'], ['크림색 니트','cream knit sweater'],
+    ['햇살 좋은 공원','sunny park'], ['수채화','watercolor']
+  ]);
+  const preview = byId('mihoPhotoTranslation');
+  function checkedTranslation(value) {
+    const text = typeof value === 'string' ? value.trim() : '';
+    if (!text || hasHangul(text) || text.length > 1600 || !/[a-z]/i.test(text)) {
+      throw new Error('영어 번역을 확인하지 못했어. 설명을 짧게 나눠서 다시 써 줘.');
+    }
+    return text;
+  }
+  function workerTranslation(parts) {
+    return new Promise((resolve, reject) => {
+      const error = 'A23에서 번역 모델을 불러오지 못했어. Wi-Fi 연결을 확인하거나 영어 설명으로 시도해 줘.';
+      let worker;
+      try { worker = new Worker(new URL('./photo-translate.js?v=6', document.baseURI), {type:'module'}); }
+      catch (_) { reject(new Error(error)); return; }
+      const end = () => {clearTimeout(timeout); worker.terminate();};
+      const timeout = setTimeout(() => {end(); reject(new Error(error));}, 210000);
+      worker.onmessage = ({data}) => {
+        if (data?.kind === 'progress') {
+          status.textContent = data.phase === 'translate' ? 'A23에서 설명을 번역하는 중…' : 'A23에 번역 모델을 준비하는 중… 처음엔 시간이 걸릴 수 있어.';
+          return;
+        }
+        end();
+        if (data?.kind === 'result' && Array.isArray(data.text) && data.text.length === parts.length) resolve(data.text);
+        else reject(new Error(error));
+      };
+      worker.onerror = () => {end(); reject(new Error(error));};
+      worker.postMessage(parts);
+    });
+  }
+  async function toEnglish(text) {
+    if (!hasHangul(text)) return text;
+    const parts = text.normalize('NFC').split(/[,，\n]+/).map(s => s.trim()).filter(Boolean);
+    const pending = [];
+    const resolved = parts.map(part => {
+      if (!hasHangul(part)) return part;
+      const hit = quickKoEn.get(part.replace(/\s+/g,' ').replace(/[.!?。！？]+$/u,''));
+      if (hit) return hit;
+      pending.push(part);
+      return null;
+    });
+    if (!pending.length) return checkedTranslation(resolved.join(', '));
+    let translations;
+    const availableTranslator = globalThis.Translator;
+    if (availableTranslator) {
+      let builtIn;
+      try {
+        const opts = {sourceLanguage:'ko',targetLanguage:'en'};
+        const availability = await availableTranslator.availability(opts);
+        if (availability === 'available') {
+          builtIn = await availableTranslator.create(opts);
+          translations = await Promise.all(pending.map(p => builtIn.translate(p)));
+          translations = translations.map(checkedTranslation);
+        }
+      } catch (_) { translations = null; }
+      finally { builtIn?.destroy?.(); }
+    }
+    if (!translations) translations = (await workerTranslation(pending)).map(checkedTranslation);
+    let i = 0;
+    return checkedTranslation(resolved.map(part => part ?? translations[i++]).join(', '));
   }
   async function request(base, path, options = {}) {
     const response = await fetch(base + path, {
@@ -1029,7 +1099,15 @@ output{color:#c63e61;font-weight:750}
     try {
       await request(base, '/system_stats');
       const graph = JSON.parse(JSON.stringify(workflow));
-      const style = description.value.trim().replace(/\s+/g, ' ').slice(0, 400);
+      const rawStyle = description.value.trim().slice(0, 400);
+      preview.hidden = true;
+      if (hasHangul(rawStyle)) status.textContent = '설명을 영어로 번역하는 중…';
+      const style = await toEnglish(rawStyle);
+      if (hasHangul(rawStyle)) {
+        preview.textContent = '적용할 영어 설명: ' + style;
+        preview.hidden = false;
+      }
+      status.textContent = '사진 요청을 보내는 중…';
       if (style) {
         graph['2'].inputs.text = style + ', adult Korean woman in her late twenties, long scarlet red wavy hair, amber brown eyes, rose pink lips, one small red heart pendant, same Miho face as the reference';
         graph['3'].inputs.text = 'different face, changed face, duplicate necklace, extra pendant, malformed hands, watermark, text, child, teen';
