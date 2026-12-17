@@ -17,7 +17,8 @@ self.onmessage = async ({data}) => {
     self.postMessage({kind:'progress',phase:'translate'});
     const output = [];
     for (const text of data) {
-      const result = await translator(text,{max_new_tokens:100,num_beams:2});
+      const cap = Math.min(48, Math.max(18, Math.ceil(text.length * 1.5)));
+      const result = await translator(text,{max_new_tokens:cap,num_beams:2,no_repeat_ngram_size:3,repetition_penalty:1.08});
       output.push(result[0]?.translation_text || '');
     }
     self.postMessage({kind:'result',text:output});
