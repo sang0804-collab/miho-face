@@ -3,10 +3,10 @@
 // Scope the cache to this directory, even when several apps share one origin.
 const ROOT = self.registration.scope;
 const PREFIX = 'miho:' + encodeURIComponent(ROOT) + ':';
-const CACHE = PREFIX + 'v13';
+const CACHE = PREFIX + 'v14';
 const local = name => new URL(name, ROOT).href;
 const HOME = local('index.html');
-const ASSETS = new Set(['manifest.webmanifest','icon.svg'].map(local));
+const ASSETS = new Set(['manifest.webmanifest','icon.svg','a23-video.js'].map(local));
 
 async function download(url) {
   const abort = new AbortController();
@@ -26,6 +26,11 @@ async function download(url) {
       }
     } else if (url.endsWith('.webmanifest')) {
       if (!(await res.clone().json()).start_url) throw new Error('Invalid manifest');
+    } else if (url.endsWith('/a23-video.js')) {
+      const js = await res.clone().text();
+      if (!/(javascript|ecmascript)/i.test(type) || !js.includes('A23_VIDEO_V1')) {
+        throw new Error('Invalid video script');
+      }
     } else if (!type.startsWith('image/')) {
       throw new Error('Invalid icon');
     }

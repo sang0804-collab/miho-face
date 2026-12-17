@@ -271,6 +271,7 @@ output{color:#c63e61;font-weight:750}
   <nav id="mihoActionDock" aria-label="미호 기능">
    <button type="button" id="mihoPhotoOpen" aria-haspopup="dialog">사진 만들기</button>
    <button type="button" id="mihoTalkOpen" aria-controls="mihoTalk" aria-expanded="false">미호와 대화</button>
+   <button type="button" id="mihoVideoOpen" aria-haspopup="dialog" aria-controls="mihoVideo">영상 만들기</button>
   </nav>
  </footer>
 </main>
@@ -1792,5 +1793,39 @@ output{color:#c63e61;font-weight:750}
   window.addEventListener('pagehide',close);
 })();
 </script>
+<style>
+  #mihoActionDock{grid-template-columns:repeat(3,minmax(0,1fr))}
+  #mihoVideoOpen{padding:.52rem .42rem;border:1px solid #ffb1a5;border-radius:999px;background:#4e1725;color:#fff;font-weight:bold}
+  #mihoVideo{width:min(92vw,24rem);max-height:90dvh;padding:1rem;border:1px solid #e86479;border-radius:1.1rem;background:#321825;color:#fff;overflow:auto}
+  #mihoVideo::backdrop{background:#1a0715bd}
+  #mihoVideo h2{margin:0 0 .4rem;font-size:1.25rem}
+  #mihoVideo p{overflow-wrap:anywhere;margin:.45rem 0}
+  #mihoVideo label{display:block;font-weight:700;margin:.65rem 0 .25rem}
+  #mihoVideo textarea,#mihoVideo select{display:block;width:100%;padding:.5rem;border-radius:.45rem;font:inherit;font-size:16px;background:#fff;color:#261525}
+  #mihoVideo textarea{resize:vertical}
+  #mihoVideo button{min-height:44px;padding:.45rem .75rem;margin:.6rem .25rem .15rem 0;border:1px solid #ecc0c0;border-radius:.55rem;color:#fff;background:#6a2740}
+  #mihoVideo button:disabled{opacity:.55}
+  #mihoVideoResult{display:block;width:min(100%,20rem);max-height:55dvh;margin:.6rem auto 0;background:#170c17}
+  #mihoVideo [hidden]{display:none!important}
+  #mihoVideoStatus{min-height:1.2em;font-size:.92rem;color:#ffe1e7}
+</style>
+<dialog id="mihoVideo" aria-labelledby="mihoVideoTitle">
+  <h2 id="mihoVideoTitle">영상 만들기</h2>
+  <p>Wan 2.1 · 세로 320×576 · 약 2초</p>
+  <form id="mihoVideoForm">
+    <label for="mihoVideoPositive">긍정 프롬프트</label>
+    <textarea id="mihoVideoPositive" rows="3" placeholder="나오면 좋을 장면을 적어 줘"></textarea>
+    <label for="mihoVideoNegative">부정 프롬프트 (선택)</label>
+    <textarea id="mihoVideoNegative" rows="2" placeholder="빼고 싶은 요소가 있으면 적어 줘"></textarea>
+    <p>입력한 문장을 번역하거나 바꾸지 않고 숙소 PC에 보내.</p>
+    <label for="mihoVideoSound">소리</label>
+    <select id="mihoVideoSound"><option value="soundtrack">기본 배경음</option><option value="none">소리 없음</option></select>
+    <button id="mihoVideoRun" type="submit">영상 만들기</button>
+    <button id="mihoVideoClose" type="button">닫기</button>
+  </form>
+  <p id="mihoVideoStatus" role="status" aria-live="polite"></p>
+  <video id="mihoVideoResult" controls playsinline preload="metadata" hidden></video>
+</dialog>
+<script defer src="a23-video.js"></script>
 </body>
 </html>
