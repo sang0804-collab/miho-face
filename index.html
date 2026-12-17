@@ -1473,6 +1473,14 @@ output{color:#c63e61;font-weight:750}
     <button type="button" id="mihoTalkReplay" hidden>답변 듣기</button>
     <button type="button" id="mihoTalkClose">닫기</button>
   </form>
+  <div aria-label="빠른 일정 조회">
+    <button type="button" id="mihoCalendarToday">오늘 일정</button>
+    <button type="button" id="mihoCalendarTomorrow">내일 일정</button>
+  </div>
+  <div id="mihoCalendarConfirm" aria-label="일정 변경 확인" hidden>
+    <button type="button" id="mihoCalendarApprove">변경 확인</button>
+    <button type="button" id="mihoCalendarCancel">취소</button>
+  </div>
   <p id="mihoTalkStatus" role="status" aria-live="polite"></p>
   <p id="mihoTalkHeard"></p>
   <p id="mihoTalkAnswer" aria-live="polite"></p>
@@ -1486,6 +1494,13 @@ output{color:#c63e61;font-weight:750}
   const mic=$('mihoTalkMic'), send=$('mihoTalkSend'), replay=$('mihoTalkReplay'), status=$('mihoTalkStatus');
   const answer=$('mihoTalkAnswer'), heard=$('mihoTalkHeard'), scene=$('scene');
   const footer=$('mihoFooter');
+  const calendarToday=$('mihoCalendarToday'), calendarTomorrow=$('mihoCalendarTomorrow');
+  const calendarConfirm=$('mihoCalendarConfirm'), calendarApprove=$('mihoCalendarApprove'), calendarCancel=$('mihoCalendarCancel');
+  let calendarPreview=null, typedOverride=null;
+  function clearCalendar(){
+    calendarPreview=null;
+    calendarConfirm.hidden=true;
+  }
   function fitTalkPanel() {
     if(footer?.getBoundingClientRect && document.documentElement?.style)
       document.documentElement.style.setProperty('--miho-footer-height',Math.ceil(footer.getBoundingClientRect().height)+'px');
@@ -1517,6 +1532,8 @@ output{color:#c63e61;font-weight:750}
     const working=answering||next==='thinking'||next==='requesting';
     mic.disabled=working;send.disabled=working||next==='listening';
     replay.disabled=next==='listening'||next==='requesting';
+    calendarToday.disabled=calendarTomorrow.disabled=working||next==='listening';
+    calendarApprove.disabled=calendarCancel.disabled=working||next==='listening';
     mic.textContent=next==='listening'?'녹음 끝내기':'말하기';
     mic.setAttribute('aria-pressed',String(next==='listening'));
   }
@@ -1552,6 +1569,7 @@ output{color:#c63e61;font-weight:750}
   }
   function close(){
     ++epoch; pending?.abort();pending=null;answering=false;stopMedia();stopAudio();panel.hidden=true;
+    clearCalendar();
     delete document.documentElement.dataset.mihoChatPending;
     open.setAttribute('aria-expanded','false');phase('idle');
   }
@@ -1699,16 +1717,96 @@ output{color:#c63e61;font-weight:750}
     catch(_){skipped.add(index);void pump(n);return;}
     replay.hidden=false;void pump(n);
   }
+  // Calendar commands always use the private structured route. Plain chat
+  // need not call the calendar endpoint, and no schedule metadata enters chat history.
+  const calendarIntent=text=>/(?:일정|캘린더|달력|약속|미팅|스케줄)/i.test(text)||
+    /(?:등록|추가|취소|삭제|수정|옮겨|바꿔|잡아|예약).*(?:오늘|내일|모레|\d+\s*[월일시:])|(?:오늘|내일|모레|\d+\s*[월일시:]).*(?:등록|추가|취소|삭제|수정|옮겨|바꿔|잡아|예약)/.test(text);
+  async function calendar(route,body){
+    const base=host(),ctl=new AbortController();pending=ctl;
+    const timer=setTimeout(()=>ctl.abort(),25_000);
+    try{
+      const r=await fetch(base+'/miho/a23/calendar/'+route,{
+        method:'POST',body:JSON.stringify(body),headers:{'Content-Type':'application/json'},
+        credentials:'omit',mode:'cors',redirect:'error',cache:'no-store',
+        referrerPolicy:'no-referrer',signal:ctl.signal
+      });
+      let bodyResult;
+      try { bodyResult=await r.json(); } catch (_) {}
+      if(r.status===404)throw Error('숙소 PC에서 일정 연결을 먼저 켜 줘.');
+      if(bodyResult?.error==='auth_needed')throw Error('숙소 PC에서 Google 캘린더 연결을 완료한 뒤 다시 해 줘.');
+      if(bodyResult?.error==='forbidden'||r.status===403)throw Error('이 기기는 일정 연결 권한을 확인하지 못했어. Tailscale 연결을 확인해 줘.');
+      if(bodyResult?.error==='expired')throw Error('확인 시간이 지났어. 일정 요청을 다시 보내 줘.');
+      if(!r.ok||bodyResult?.ok!==true)throw Error(
+        typeof bodyResult?.message==='string'?bodyResult.message.slice(0,480):'일정 요청을 끝내지 못했어.');
+      return bodyResult;
+    }catch(e){
+      if(e instanceof TypeError||e.name==='AbortError')throw Error('숙소 PC 일정 연결이 끊겼거나 오래 걸렸어. 중복 확인 전에는 요청을 다시 보내지 마.');
+      throw e;
+    }finally{
+      clearTimeout(timer);if(pending===ctl)pending=null;
+    }
+  }
+  function showCalendar(data,n){
+    if(!['list','preview','clarify','applied','cancelled'].includes(data.kind))throw Error('일정 응답을 확인하지 못했어.');
+    const msg=typeof data.message==='string'?data.message.slice(0,1800):'';
+    if(!msg)throw Error('일정 응답을 확인하지 못했어.');
+    answer.textContent='미호: '+msg;
+    if(data.kind==='preview'){
+      if(typeof data.confirmation_id!=='string'||data.confirmation_id.length<16||data.confirmation_id.length>180)
+        throw Error('일정 확인 번호를 받지 못했어.');
+      calendarPreview=data.confirmation_id;
+      calendarConfirm.hidden=false;
+    }
+    answering=false;
+    phase('idle',data.kind==='preview'?'내용을 확인한 뒤 변경 확인을 눌러 줘.':'');
+    if(data.audio_wav&&typeof data.audio_wav==='string')receiveAudio(0,data.audio_wav,n);
+  }
+  async function confirmCalendar(approve){
+    if(!calendarPreview||answering||state==='listening'||state==='requesting')return;
+    const id=calendarPreview;
+    clearCalendar();
+    void audioReady();stopAudio();clips=new Map();skipped=new Set();nextClip=0;blocked=false;replay.hidden=true;
+    const n=++epoch;answering=true;phase('thinking',approve?'일정을 변경하는 중…':'일정 요청을 취소하는 중…');
+    try{
+      const data=await calendar('confirm',{confirmation_id:id,approve});
+      if(n!==epoch)return;
+      if(data.kind!==(approve?'applied':'cancelled'))throw Error('일정 변경 결과를 확인하지 못했어.');
+      showCalendar(data,n);
+    }catch(e){if(n===epoch){answering=false;phase('idle',e.message);}}
+  }
+  calendarApprove.addEventListener('click',()=>void confirmCalendar(true));
+  calendarCancel.addEventListener('click',()=>void confirmCalendar(false));
+  function lookupCalendar(text){
+    if(answering||['thinking','requesting','listening'].includes(state))return;
+    typedOverride=text;
+    if(typeof form.requestSubmit==='function')form.requestSubmit();
+    else send.click();
+    typedOverride=null;
+  }
+  calendarToday.addEventListener('click',()=>lookupCalendar('오늘 일정 알려줘'));
+  calendarTomorrow.addEventListener('click',()=>lookupCalendar('내일 일정 알려줘'));
   form.addEventListener('submit',async e=>{
     e.preventDefault();
     if(answering||['thinking','requesting','listening'].includes(state))return;
-    const text=field.value.trim();
+    const text=typedOverride||field.value.trim();
     if(!text||text.length>480){field.focus();return;}
+    clearCalendar();
     void audioReady();stopAudio();clips=new Map();skipped=new Set();nextClip=0;blocked=false;replay.hidden=true;
     const n=++epoch;answering=true;textStarted=false;startTiming();phase('thinking');
     let reply='';
     heard.textContent='나: '+text;answer.textContent='';
     try{
+      if(calendarIntent(text)){
+        phase('thinking','일정을 확인하는 중…');
+        const data=await calendar('command',{text});
+        if(n!==epoch)return;
+        if(data.kind!=='none'){
+          showCalendar(data,n);
+          if(field.value.trim()===text)field.value='';
+          return;
+        }
+        phase('thinking');
+      }
       function receive(ev){
         if(n!==epoch)return;
         if(ev.type==='delta'){
