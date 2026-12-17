@@ -3,7 +3,7 @@
 // Scope the cache to this directory, even when several apps share one origin.
 const ROOT = self.registration.scope;
 const PREFIX = 'miho:' + encodeURIComponent(ROOT) + ':';
-const CACHE = PREFIX + 'v14';
+const CACHE = PREFIX + 'v15';
 const local = name => new URL(name, ROOT).href;
 const HOME = local('index.html');
 const ASSETS = new Set(['manifest.webmanifest','icon.svg','a23-video.js'].map(local));

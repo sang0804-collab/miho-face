@@ -5,6 +5,11 @@
   const dialog = $('mihoVideo'), open = $('mihoVideoOpen'), form = $('mihoVideoForm');
   const status = $('mihoVideoStatus'), generate = $('mihoVideoRun'), result = $('mihoVideoResult');
   const positive = $('mihoVideoPositive'), negative = $('mihoVideoNegative'), sound = $('mihoVideoSound');
+  const duration = $('mihoVideoLength');
+  const presets = {
+    long:{frames:81,fps:8,prefix:'miho_a23_wan21_long',sound:'miho_video_soft_loop_10s.wav',pattern:/^miho_a23_wan21_long_[0-9]+_?\.mp4$/i},
+    short:{frames:33,fps:16,prefix:'miho_a23_wan21',sound:'miho_video_soft_loop.wav',pattern:/^miho_a23_wan21_[0-9]+_?\.mp4$/i}
+  };
   const key = 'miho-face:photo-serve-v1';
   const PHOTO_ADDRESS = '사진 만들기에서 Tailscale Serve 주소를 먼저 저장해 줘.';
   const busyText = 'PC가 사진이나 대화를 처리 중이야. 끝난 뒤 다시 눌러 줘.';
@@ -16,22 +21,22 @@
     }catch(_){}
     throw new Error(PHOTO_ADDRESS);
   }
-  function build(plus,minus,withAudio,seed){
+  function build(plus,minus,withAudio,seed,preset){
     const g={
       '1':{class_type:'UNETLoader',inputs:{unet_name:'wan2.1_t2v_1.3B_fp16.safetensors',weight_dtype:'default'}},
       '2':{class_type:'CLIPLoader',inputs:{clip_name:'umt5_xxl_fp8_e4m3fn_scaled.safetensors',type:'wan',device:'default'}},
       '3':{class_type:'VAELoader',inputs:{vae_name:'wan_2.1_vae.safetensors'}},
       '4':{class_type:'CLIPTextEncode',inputs:{clip:['2',0],text:plus}},
       '5':{class_type:'CLIPTextEncode',inputs:{clip:['2',0],text:minus}},
-      '6':{class_type:'EmptyHunyuanLatentVideo',inputs:{width:320,height:576,length:33,batch_size:1}},
+      '6':{class_type:'EmptyHunyuanLatentVideo',inputs:{width:320,height:576,length:preset.frames,batch_size:1}},
       '7':{class_type:'ModelSamplingSD3',inputs:{model:['1',0],shift:8}},
       '8':{class_type:'KSampler',inputs:{model:['7',0],positive:['4',0],negative:['5',0],latent_image:['6',0],seed,steps:16,cfg:6,sampler_name:'uni_pc',scheduler:'simple',denoise:1}},
       '9':{class_type:'VAEDecodeTiled',inputs:{samples:['8',0],vae:['3',0],tile_size:256,overlap:64,temporal_size:16,temporal_overlap:4}},
-      '11':{class_type:'CreateVideo',inputs:{images:['9',0],fps:16}},
-      '12':{class_type:'SaveVideo',inputs:{video:['11',0],filename_prefix:'video/miho_a23_wan21',format:'auto','format.codec':'auto'}},
+      '11':{class_type:'CreateVideo',inputs:{images:['9',0],fps:preset.fps}},
+      '12':{class_type:'SaveVideo',inputs:{video:['11',0],filename_prefix:'video/'+preset.prefix,format:'auto','format.codec':'auto'}},
     };
     if(withAudio){
-      g['10']={class_type:'LoadAudio',inputs:{audio:'miho_video_soft_loop.wav'}};
+      g['10']={class_type:'LoadAudio',inputs:{audio:preset.sound}};
       g['11'].inputs.audio=['10',0];
     }
     return g;
@@ -48,17 +53,17 @@
     }
     return response.json();
   }
-  function videoPath(job,base){
+  function videoPath(job,base,preset){
     const out=job?.outputs?.['12'];
     if(!out)return null;
     // Comfy represents VIDEO as images/gifs or videos depending on its version.
     const rows=[out.videos,out.images,out.gifs].flatMap(q=>Array.isArray(q)?q:[]);
     const valid=rows.find(x=>x&&x.type==='output'&&x.subfolder==='video'&&
-      typeof x.filename==='string'&&/^miho_a23_wan21_[0-9]+_?\.mp4$/i.test(x.filename));
+      typeof x.filename==='string'&&preset.pattern.test(x.filename));
     if(!valid)return null;
     return base+'/view?'+new URLSearchParams({filename:valid.filename,subfolder:'video',type:'output'});
   }
-  async function poll(base,id){
+  async function poll(base,id,preset){
     const limit=Date.now()+30*60_000;
     while(Date.now()<limit){
       await new Promise(r=>setTimeout(r,2000));
@@ -74,7 +79,7 @@
       const job=h?.[id];
       if(job?.status?.status_str==='error'||job?.status?.messages?.some(m=>Array.isArray(m)&&['execution_error','execution_interrupted'].includes(m[0])))
         throw new Error('PC에서 영상 생성이 중단됐어.');
-      const path=videoPath(job,base);
+      const path=videoPath(job,base,preset);
       if(path)return path;
       if(job?.status?.completed)throw new Error('작업은 끝났지만 MP4 결과를 찾지 못했어.');
       status.textContent='PC에서 영상을 만드는 중이야. 이 창을 닫아도 요청은 유지돼.';
@@ -94,6 +99,7 @@
     if(busy)return;
     if(document.documentElement.dataset.mihoChatPending==='yes'){status.textContent=busyText;return;}
     const plus=positive.value,minus=negative.value,withAudio=sound.value==='soundtrack';
+    const preset=duration.value==='short'?presets.short:presets.long;
     if(!plus.trim()){
       status.textContent='긍정 프롬프트를 적어 줘.';
       positive.focus();return;
@@ -111,11 +117,11 @@
       submitted=true;
       const accepted=await request(base,'/prompt',{method:'POST',
         headers:{'Content-Type':'application/json'},
-        body:JSON.stringify({prompt:build(plus,minus,withAudio,seed),client_id:crypto.randomUUID()})});
+        body:JSON.stringify({prompt:build(plus,minus,withAudio,seed,preset),client_id:crypto.randomUUID()})});
       if(typeof accepted.prompt_id!=='string'||!/^[a-f0-9-]{36}$/i.test(accepted.prompt_id))
         throw new Error('PC 작업 번호를 확인하지 못했어. 다시 보내기 전에 PC를 확인해 줘.');
       status.textContent='PC가 영상 요청을 받았어. 생성하는 중이야.';
-      const video=await poll(base,accepted.prompt_id);
+      const video=await poll(base,accepted.prompt_id,preset);
       result.src=video;
       result.hidden=false;
       status.textContent='영상이 준비됐어. 재생 버튼을 눌러 봐.';

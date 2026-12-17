@@ -1811,13 +1811,18 @@ output{color:#c63e61;font-weight:750}
 </style>
 <dialog id="mihoVideo" aria-labelledby="mihoVideoTitle">
   <h2 id="mihoVideoTitle">영상 만들기</h2>
-  <p>Wan 2.1 · 세로 320×576 · 약 2초</p>
+  <p>Wan 2.1 · 세로 320×576</p>
   <form id="mihoVideoForm">
     <label for="mihoVideoPositive">긍정 프롬프트</label>
     <textarea id="mihoVideoPositive" rows="3" placeholder="나오면 좋을 장면을 적어 줘"></textarea>
     <label for="mihoVideoNegative">부정 프롬프트 (선택)</label>
     <textarea id="mihoVideoNegative" rows="2" placeholder="빼고 싶은 요소가 있으면 적어 줘"></textarea>
     <p>입력한 문장을 번역하거나 바꾸지 않고 숙소 PC에 보내.</p>
+    <label for="mihoVideoLength">길이</label>
+    <select id="mihoVideoLength">
+      <option value="long" selected>10.13초 · 기본 (8 fps)</option>
+      <option value="short">2.06초 · 빠른 테스트 (16 fps)</option>
+    </select>
     <label for="mihoVideoSound">소리</label>
     <select id="mihoVideoSound"><option value="soundtrack">기본 배경음</option><option value="none">소리 없음</option></select>
     <button id="mihoVideoRun" type="submit">영상 만들기</button>
