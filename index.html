@@ -952,7 +952,13 @@ output{color:#c63e61;font-weight:750}
 #mihoPhoto [hidden] {display:none!important}
 #mihoPhotoPose {margin:.8rem 0;border:1px solid #90566a;border-radius:.65rem}
 #mihoPhoto #mihoPosePreview {max-height:25dvh}
-#mihoPoseStrength,#mihoFaceStrength {font-size:16px;margin:.25rem}
+#mihoPresetPanel {margin:.55rem 0;padding:.4rem;border:1px solid #90566a;border-radius:.5rem}
+ #mihoPresetGrid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem}
+ #mihoPresetGrid button {box-sizing:border-box;margin:0;padding:.25rem;overflow-wrap:anywhere;font-size:.75rem}
+ #mihoPresetGrid button[aria-pressed=true] {outline:2px solid #ffb1a5}
+ #mihoPhoto #mihoPresetGrid img {height:70px;object-fit:contain;background:#101010;margin-bottom:.2rem}
+ #mihoPresetChoice {font-size:.9em}
+ #mihoPoseStrength,#mihoFaceStrength {font-size:16px;margin:.25rem}
 #mihoPhoto textarea {display:block;box-sizing:border-box;width:100%;margin:.35rem 0 .2rem;padding:.5rem;font:inherit;font-size:16px;color:#161216;background:#fff;border-radius:.45rem;resize:vertical}
 #mihoPhotoServer {margin:.45rem 0 .85rem}
 #mihoPhotoServer summary {cursor:pointer}
@@ -984,6 +990,16 @@ output{color:#c63e61;font-weight:750}
     <button type="button" id="mihoPosePick">자세 참고 사진 선택</button>
     <button type="button" id="mihoPoseClear" hidden>사진 지우기</button>
     <img id="mihoPosePreview" alt="자세 참고 사진 미리보기" hidden>
+    <details id="mihoPresetPanel">
+      <summary>목록에서 자세 고르기</summary>
+      <label for="mihoPresetGroup">자세 분류</label>
+      <select id="mihoPresetGroup"><option value="fours">엎드리기</option><option value="split">다리 벌리기</option><option value="lying">누운 자세</option><option value="sitting">앉기</option><option value="kneeling">무릎 꿇기</option><option value="back">뒷모습</option></select>
+      <p id="mihoPresetInfo" aria-live="polite"></p>
+      <div id="mihoPresetGrid"></div>
+      <button type="button" id="mihoPresetMore" hidden>더 보기</button>
+    </details>
+    <p id="mihoPresetChoice" hidden aria-live="polite"></p>
+    <button type="button" id="mihoPresetClear" hidden>선택한 자세 지우기</button>
     <label for="mihoPoseStrength">자세 강도</label>
     <select id="mihoPoseStrength"><option value="0.5">약하게</option><option value="0.8" selected>보통</option><option value="1">강하게</option></select>
     <label for="mihoFaceStrength">얼굴 고정 (InstantID)</label>
@@ -1043,6 +1059,83 @@ output{color:#c63e61;font-weight:750}
   const poseFile=byId('mihoPoseFile'), posePick=byId('mihoPosePick'), poseClear=byId('mihoPoseClear');
   const posePreview=byId('mihoPosePreview'), poseStrength=byId('mihoPoseStrength'), faceStrength=byId('mihoFaceStrength');
   let poseBlob=null, poseUrl=null, poseSerial=0, poseLoading=false;
+  const presetPanel=byId('mihoPresetPanel'), presetGroup=byId('mihoPresetGroup');
+  const presetGrid=byId('mihoPresetGrid'), presetInfo=byId('mihoPresetInfo');
+  const presetMore=byId('mihoPresetMore'), presetClear=byId('mihoPresetClear'), presetChoice=byId('mihoPresetChoice');
+  let selection=null, presetList=[], presetBase=null, presetShown=0, presetFetch=0;
+  const categories={fours:'엎드리기',split:'다리 벌리기',lying:'누운 자세',sitting:'앉기',kneeling:'무릎 꿇기',back:'뒷모습'};
+  function clearPreset() {
+    selection=null;presetChoice.hidden=true;presetClear.hidden=true;
+    for(const b of presetGrid.children)b.setAttribute('aria-pressed','false');
+  }
+  function saferPreset(item) {
+    return item && Object.hasOwn(categories,item.group) && typeof item.id==='string' &&
+      item.id.length>0 && item.id.length<=128 && !/[\\\\/]/.test(item.id) &&
+      typeof item.label==='string' && item.label.startsWith(categories[item.group]+' ') &&
+      ((item.width===512&&item.height===768)||(item.width===768&&item.height===512)||(item.width===512&&item.height===512));
+  }
+  function addPresets(reset=false) {
+    if(reset){presetGrid.replaceChildren();presetShown=0;}
+    const rows=presetList.filter(p=>p.group===presetGroup.value);
+    const end=Math.min(rows.length,presetShown+8);
+    for(const p of rows.slice(presetShown,end)){
+      const b=document.createElement('button');b.type='button';
+      b.setAttribute('aria-pressed',String(selection?.group===p.group&&selection.id===p.id));
+      const img=document.createElement('img');img.alt='';img.loading='lazy';img.decoding='async';
+      img.crossOrigin='anonymous';img.referrerPolicy='no-referrer';
+      img.src=presetBase+'/miho/a23/preset-thumb?'+new URLSearchParams({group:p.group,id:p.id}).toString();
+      const name=document.createElement('span');name.textContent=p.label;
+      b.append(img,name);
+      b.addEventListener('click',()=>{
+        if(busy)return;
+        clearPose();clearPreset();selection=p;poseStrength.value='1';
+        if(p.group==='back')faceStrength.value='back';
+        presetChoice.textContent=p.label+' 선택됨 · '+(p.width>p.height?'가로 1024×832':'세로 832×1024');
+        presetChoice.hidden=false;presetClear.hidden=false;b.setAttribute('aria-pressed','true');
+        status.textContent='자세를 골랐어. 필요하면 얼굴 고정과 자세 강도를 따로 바꿔 줘.';
+      });
+      presetGrid.append(b);
+    }
+    presetShown=end;presetMore.hidden=end>=rows.length;
+    presetInfo.textContent=rows.length ? end+' / '+rows.length+'개' : '이 분류의 자세가 아직 없어.';
+  }
+  async function loadPresets(){
+    if(!presetPanel.open||busy)return;
+    const base=validatedOrigin(address.value);
+    if(!base){presetInfo.textContent='먼저 저장된 Tailscale 주소를 확인해 줘.';return;}
+    if(base===presetBase&&presetList.length)return;
+    const ticket=++presetFetch;presetInfo.textContent='숙소 PC에서 자세 목록을 불러오는 중…';
+    presetMore.hidden=true;presetGrid.replaceChildren();
+    try{
+      const {presets}=await(await request(base,'/miho/a23/presets')).json();
+      if(ticket!==presetFetch)return;
+      if(!Array.isArray(presets)||presets.length<30||presets.length>40||!presets.every(saferPreset))throw Error();
+      presetBase=base;presetList=presets;addPresets(true);
+    }catch(_){if(ticket===presetFetch)presetInfo.textContent='자세 목록에 연결하지 못했어. PC와 Tailscale을 확인하고 목록을 다시 열어 줘.';}
+  }
+  presetPanel.addEventListener('toggle',loadPresets);
+  presetGroup.addEventListener('change',()=>{if(presetList.length)addPresets(true);});
+  presetMore.addEventListener('click',()=>addPresets());
+  presetClear.addEventListener('click',()=>{if(!busy)clearPreset();});
+  address.addEventListener('input',()=>{
+    ++presetFetch;clearPreset();presetBase=null;presetList=[];presetShown=0;
+    presetGrid.replaceChildren();presetMore.hidden=true;
+    presetInfo.textContent='주소를 저장한 뒤 자세 목록을 다시 열어 줘.';
+  });
+  dialog.addEventListener('close',()=>{
+    ++presetFetch;clearPreset();presetPanel.open=false;presetList=[];presetBase=null;
+    presetGrid.replaceChildren();presetMore.hidden=true;
+  });
+  function applyPreset(g,p,strength,faceMode){
+    const landscape=p.width>p.height;
+    g['4'].inputs.width=landscape?1024:832;
+    g['4'].inputs.height=landscape?832:1024;
+    g['14']={class_type:'MihoA23PresetMap',inputs:{group:p.group,pose_id:p.id,orientation:landscape?'landscape':'portrait'}};
+    g['15']={class_type:'ControlNetLoader',inputs:{control_net_name:'miho_openpose_sdxl.safetensors'}};
+    const face=setPoseFace(g,faceMode);
+    g['16']={class_type:'ControlNetApplyAdvanced',inputs:{...face,control_net:['15',0],image:['14',0],strength,start_percent:0,end_percent:1}};
+    g['5'].inputs.positive=['16',0];g['5'].inputs.negative=['16',1];
+  }
   function clearPose() {
     ++poseSerial; poseBlob=null; poseLoading=false; poseFile.value='';
     if (poseUrl) URL.revokeObjectURL(poseUrl);
@@ -1053,6 +1146,7 @@ output{color:#c63e61;font-weight:750}
   dialog.addEventListener('close',clearPose);
   poseFile.addEventListener('change',async()=>{
     const file=poseFile.files?.[0]; if(!file||busy)return;
+    if(selection){clearPreset();poseStrength.value='0.8';}
     clearPose(); const serial=poseSerial; poseLoading=true;
     let bitmap;
     try {
@@ -1237,7 +1331,7 @@ output{color:#c63e61;font-weight:750}
       status.textContent='미호가 대화 답장을 만드는 중이야. 답장이 끝난 뒤 사진을 만들어 줘.';return;
     }
     if(poseLoading){status.textContent='참고 사진이 준비될 때까지 잠깐 기다려 줘.';return;}
-    const chosenPose=poseBlob;
+    const chosenPose=poseBlob, chosenPreset=selection;
     const strength=Number(poseStrength.value), faceMode=faceStrength.value;
     const rawStyle = description.value.trim();
     if (hasHangul(rawStyle) && reviewedSource !== rawStyle) {
@@ -1280,14 +1374,18 @@ output{color:#c63e61;font-weight:750}
         graph['2'].inputs.text = style + ', adult Korean woman in her late twenties, long scarlet red wavy hair, amber brown eyes, rose pink lips, one small red heart pendant, same Miho face as the reference';
       }
       graph['3'].inputs.text = negative.value.trim() || defaultNegative();
-      if(chosenPose){
+      if(chosenPose||chosenPreset){
         if(!style)graph['2'].inputs.text=graph['2'].inputs.text.replace('seated by a cafe window','by a cafe window')
           .replace(', one forearm resting on the table, slight turn to camera','');
-        status.textContent='PC에서 사진의 몸 관절만 읽는 중…';
-        await applyPose(graph,base,chosenPose,[0.5,0.8,1].includes(strength)?strength:0.8,faceMode);
+        const w=[0.5,0.8,1].includes(strength)?strength:(chosenPreset?1:0.8);
+        if(chosenPreset)applyPreset(graph,chosenPreset,w,faceMode);
+        else {
+          status.textContent='PC에서 사진의 몸 관절만 읽는 중…';
+          await applyPose(graph,base,chosenPose,w,faceMode);
+        }
       }
       status.textContent='사진 요청을 보내는 중…';
-      if(!chosenPose && faceMode!=='normal'){
+      if(!chosenPose && !chosenPreset && faceMode!=='normal'){
         const face=setPoseFace(graph,faceMode);
         graph['5'].inputs.positive=face.positive;
         graph['5'].inputs.negative=face.negative;
