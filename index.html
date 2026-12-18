@@ -958,7 +958,9 @@ output{color:#c63e61;font-weight:750}
 #mihoPhoto img {display:block;width:100%;max-height:53dvh;object-fit:contain;border-radius:.5rem}
 #mihoPhoto [hidden] {display:none!important}
 #mihoPhotoPose {margin:.8rem 0;border:1px solid #90566a;border-radius:.65rem}
-#mihoPhoto #mihoPosePreview {max-height:25dvh}
+#mihoPhoto #mihoPosePreview,#mihoPhoto #mihoOutfitPreview {max-height:25dvh}
+ #mihoPhotoOutfit {margin:.8rem 0;border:1px solid #90566a;border-radius:.65rem}
+ #mihoOutfitStrength {font-size:16px;margin:.25rem}
 #mihoPresetPanel {margin:.55rem 0;padding:.4rem;border:1px solid #90566a;border-radius:.5rem}
  #mihoPresetGrid {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.35rem}
  #mihoPresetGrid button {box-sizing:border-box;margin:0;padding:.25rem;overflow-wrap:anywhere;font-size:.75rem}
@@ -991,6 +993,21 @@ output{color:#c63e61;font-weight:750}
   <label for="mihoPhotoNegative">부정 프롬프트 (영어, 선택)</label>
   <textarea id="mihoPhotoNegative" rows="3" maxlength="600" spellcheck="false" placeholder="비워 두면 기본값 사용"></textarea>
   <button type="button" id="mihoPhotoNegativeDefault">기본값 불러오기</button>
+  <fieldset id="mihoPhotoOutfit">
+    <legend>옷·디자인 참고 (선택)</legend>
+    <input id="mihoOutfitFile" type="file" accept="image/png,image/jpeg,image/webp" aria-label="옷·디자인 참고 사진" hidden>
+    <button type="button" id="mihoOutfitPick">옷·디자인 참고 사진 선택</button>
+    <button type="button" id="mihoOutfitClear" hidden>사진 지우기</button>
+    <div id="mihoOutfitCrop" hidden>
+      <p>미리보기에서 마네킹 얼굴·받침대가 빠지도록 옷 영역만 남겨 줘. 잘라낸 부분만 PC로 보내.</p>
+      <label for="mihoOutfitTop">위쪽 자르기</label><input type="range" id="mihoOutfitTop" min="0" max="40" value="20">
+      <label for="mihoOutfitBottom">아래쪽 자르기</label><input type="range" id="mihoOutfitBottom" min="0" max="40" value="15">
+      <label for="mihoOutfitSides">양옆 자르기</label><input type="range" id="mihoOutfitSides" min="0" max="30" value="8">
+      <img id="mihoOutfitPreview" alt="PC로 보낼 옷 영역 미리보기" hidden>
+      <label for="mihoOutfitStrength">옷 참고 강도</label>
+      <select id="mihoOutfitStrength"><option value="0.35">약하게</option><option value="0.55">보통</option><option value="0.75" selected>강하게</option></select>
+    </div>
+  </fieldset>
   <fieldset id="mihoPhotoPose">
     <legend>자세 참고 (선택)</legend>
     <input id="mihoPoseFile" type="file" accept="image/*" aria-label="자세 참고 사진" hidden>
@@ -1023,6 +1040,7 @@ output{color:#c63e61;font-weight:750}
   <button type="button" id="mihoPhotoGenerate">사진 한 장 만들기</button>
   <button type="button" id="mihoPhotoClose">닫기</button>
   <p id="mihoPhotoStatus" role="status" aria-live="polite"></p>
+  <p id="mihoPhotoElapsed" aria-live="off" hidden></p>
   <img id="mihoPhotoResult" alt="PC에서 만든 미호 사진" hidden>
 </dialog>
 <script>
@@ -1171,6 +1189,94 @@ output{color:#c63e61;font-weight:750}
     } catch(e) {if(serial===poseSerial)status.textContent=e.name==='InvalidStateError'?'JPG나 PNG 사진을 골라 줘.':e.message;}
     finally {bitmap?.close();if(serial===poseSerial)poseLoading=false;}
   });
+  const outfitFile=byId('mihoOutfitFile'), outfitPick=byId('mihoOutfitPick'), outfitClear=byId('mihoOutfitClear');
+  const outfitCrop=byId('mihoOutfitCrop'), outfitPreview=byId('mihoOutfitPreview'), outfitStrength=byId('mihoOutfitStrength');
+  const outfitEdges=['Top','Bottom','Sides'].map(id=>byId('mihoOutfit'+id));
+  let outfitBitmap=null, outfitBlob=null, outfitUrl=null, outfitLoading=false, outfitExpected=false, outfitSerial=0, outfitFrame=0;
+  const outfitModel='ip-adapter-plus_sdxl_vit-h.safetensors';
+  const outfitClip='CLIP-ViT-H-14-laion2B-s32B-b79K.safetensors';
+  function releaseOutfitPreview() {
+    if(outfitUrl) URL.revokeObjectURL(outfitUrl);
+    outfitUrl=null; outfitBlob=null; outfitPreview.hidden=true; outfitPreview.removeAttribute('src');
+  }
+  function clearOutfit() {
+    ++outfitSerial; ++outfitFrame; outfitLoading=false; outfitExpected=false; outfitFile.value='';
+    if(outfitBitmap) outfitBitmap.close();
+    outfitBitmap=null; releaseOutfitPreview(); outfitCrop.hidden=true; outfitClear.hidden=true;
+  }
+  async function updateOutfitPreview() {
+    if(!outfitBitmap || busy) return;
+    const serial=outfitSerial, frame=++outfitFrame, source=outfitBitmap;
+    outfitLoading=true; outfitBlob=null;
+    try {
+      const [top,bottom,sides]=outfitEdges.map(x=>Number(x.value)/100);
+      const width=Math.max(1,Math.round(source.width*(1-2*sides)));
+      const height=Math.max(1,Math.round(source.height*(1-top-bottom)));
+      const x=Math.min(source.width-width,Math.round(source.width*sides));
+      const y=Math.min(source.height-height,Math.round(source.height*top));
+      const scale=Math.min(1,960/Math.max(width,height));
+      const canvas=document.createElement('canvas');
+      canvas.width=Math.max(1,Math.round(width*scale)); canvas.height=Math.max(1,Math.round(height*scale));
+      const ctx=canvas.getContext('2d',{alpha:false});
+      if(!ctx) throw new Error();
+      ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.drawImage(source,x,y,width,height,0,0,canvas.width,canvas.height);
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',0.84));
+      if(serial!==outfitSerial||frame!==outfitFrame) return;
+      if(!blob||blob.size>768*1024) throw new Error();
+      releaseOutfitPreview(); outfitBlob=blob; outfitUrl=URL.createObjectURL(blob);
+      outfitPreview.src=outfitUrl; outfitPreview.hidden=false;
+    } catch (_) {
+      if(serial===outfitSerial&&frame===outfitFrame){releaseOutfitPreview();status.textContent='옷 영역을 준비하지 못했어. 사진을 다시 골라 줘.';}
+    } finally {if(serial===outfitSerial&&frame===outfitFrame) outfitLoading=false;}
+  }
+  outfitPick.addEventListener('click',()=>{if(!busy) outfitFile.click();});
+  outfitClear.addEventListener('click',()=>{if(!busy) clearOutfit();});
+  dialog.addEventListener('close',clearOutfit);
+  for(const edge of outfitEdges)edge.addEventListener('input',updateOutfitPreview);
+  outfitFile.addEventListener('change',async()=>{
+    const file=outfitFile.files?.[0];if(!file||busy)return;
+    clearOutfit(); const serial=outfitSerial; outfitCrop.hidden=false; outfitClear.hidden=false; outfitLoading=true; outfitExpected=true;
+    try{
+      if(!file.size||file.size>16*1024*1024||!['image/png','image/jpeg','image/webp'].includes(file.type))throw new Error();
+      const bitmap=await createImageBitmap(file,{imageOrientation:'from-image'});
+      if(serial!==outfitSerial){bitmap.close();return;}
+      if(bitmap.width*bitmap.height>32000000){bitmap.close();throw new Error();}
+      outfitBitmap=bitmap;
+      await updateOutfitPreview();
+    }catch(_){if(serial===outfitSerial){clearOutfit();status.textContent='16MB 이하의 JPG, PNG 또는 WebP 옷 사진을 골라 줘.';}}
+  });
+  function wireOutfit(g,file,weight){
+    g['21']={class_type:'LoadImage',inputs:{image:file+' [temp]'}};
+    g['22']={class_type:'IPAdapterModelLoader',inputs:{ipadapter_file:outfitModel}};
+    g['23']={class_type:'CLIPVisionLoader',inputs:{clip_name:outfitClip}};
+    g['24']={class_type:'IPAdapterAdvanced',inputs:{
+      model:['1',0],ipadapter:['22',0],clip_vision:['23',0],image:['21',0],
+      weight,weight_type:'linear',combine_embeds:'concat',start_at:0,end_at:0.78,embeds_scaling:'V only'
+    }};
+    if(g['12']){
+      if(g['12'].class_type==='ApplyInstantID' && g['12'].inputs.weight===0.8)g['12'].inputs.weight=0.95;
+      g['12'].inputs.model=['24',0];
+    } else g['5'].inputs.model=['24',0];
+  }
+  async function uploadOutfit(base,blob){
+    let supported=false;
+    try{
+      const specs=await Promise.all(['IPAdapterModelLoader','CLIPVisionLoader','IPAdapterAdvanced']
+        .map(async node=>await (await request(base,'/object_info/'+node)).json()));
+      supported=specs[0]?.IPAdapterModelLoader?.input?.required?.ipadapter_file?.[0]?.includes(outfitModel) &&
+        specs[1]?.CLIPVisionLoader?.input?.required?.clip_name?.[0]?.includes(outfitClip) && !!specs[2]?.IPAdapterAdvanced;
+    } catch(_){}
+    if(!supported) throw new Error('PC의 옷 참고 모델이나 노드가 준비되지 않았어. 사진을 전송하지 않았어.');
+    const name='miho-outfit-'+crypto.randomUUID()+'.jpg';
+    const body=new FormData();
+    body.append('image',blob,name); body.append('type','temp');
+    const result=await (await request(base,'/upload/image',{method:'POST',body})).json();
+    if(result.type!=='temp'||result.subfolder!==''||result.name!==name)
+      throw new Error('PC의 임시 파일 응답을 확인하지 못했어. 생성 요청을 보내지 않았어.');
+    return name;
+  }
+
   function setPoseFace(g,mode) {
     if (mode==='strong') g['12'].inputs.weight=1.0;
     if (mode!=='side' && mode!=='back') return {positive:['12',1],negative:['12',2]};
@@ -1338,6 +1444,8 @@ output{color:#c63e61;font-weight:750}
       status.textContent='미호가 대화 답장을 만드는 중이야. 답장이 끝난 뒤 사진을 만들어 줘.';return;
     }
     if(poseLoading){status.textContent='참고 사진이 준비될 때까지 잠깐 기다려 줘.';return;}
+    if(outfitLoading||(outfitExpected&&!outfitBlob)){status.textContent='옷 영역 미리보기를 확인해 줘. 준비되지 않았으면 사진을 지워 줘.';return;}
+    const chosenOutfit=outfitBlob, designWeight=[0.35,0.55,0.75].includes(Number(outfitStrength.value))?Number(outfitStrength.value):0.75;
     const chosenPose=poseBlob, chosenPreset=selection;
     const strength=Number(poseStrength.value), faceMode=faceStrength.value;
     const rawStyle = description.value.trim();
@@ -1372,6 +1480,14 @@ output{color:#c63e61;font-weight:750}
     description.disabled = true;
     english.disabled = negative.disabled = posePick.disabled = poseClear.disabled = poseStrength.disabled = faceStrength.disabled = true;
     status.textContent = 'PC에 연결하는 중…';
+    for(const el of [outfitPick,outfitClear,outfitStrength,...outfitEdges])el.disabled=true;
+    const elapsed=byId('mihoPhotoElapsed'), startTime=performance.now();
+    function updateElapsed(){
+      const seconds=Math.floor((performance.now()-startTime)/1000);
+      const m=Math.floor(seconds/60),s=seconds%60;
+      elapsed.textContent='진행 중 · 경과 '+m+'분 '+s+'초';
+    }
+    elapsed.hidden=false;updateElapsed();const elapsedTimer=setInterval(updateElapsed,1000);
     let sent = false;
     try {
       await request(base, '/system_stats');
@@ -1381,6 +1497,10 @@ output{color:#c63e61;font-weight:750}
         graph['2'].inputs.text = style + ', adult Korean woman in her late twenties, long scarlet red wavy hair, amber brown eyes, rose pink lips, one small red heart pendant, same Miho face as the reference';
       }
       graph['3'].inputs.text = negative.value.trim() || defaultNegative();
+      if(chosenOutfit){
+        graph['2'].inputs.text=(style||'full-body photograph, entire figure visible head to feet, neutral studio backdrop')+', adult Korean woman in her late twenties, consistent Miho face, match the garment reference in fabric, colors, construction and garment type';
+        graph['3'].inputs.text+=', mannequin, display stand, copied reference background';
+      }
       if(chosenPose||chosenPreset){
         if(!style)graph['2'].inputs.text=graph['2'].inputs.text.replace('seated by a cafe window','by a cafe window')
           .replace(', one forearm resting on the table, slight turn to camera','');
@@ -1396,6 +1516,10 @@ output{color:#c63e61;font-weight:750}
         const face=setPoseFace(graph,faceMode);
         graph['5'].inputs.positive=face.positive;
         graph['5'].inputs.negative=face.negative;
+      }
+      if(chosenOutfit){
+        status.textContent='PC에 옷 참고 영역을 보내는 중…';
+        wireOutfit(graph,await uploadOutfit(base,chosenOutfit),designWeight);
       }
       graph['5'].inputs.seed = crypto.getRandomValues(new Uint32Array(1))[0];
       const payload = {prompt:graph, client_id:crypto.randomUUID()};
@@ -1435,6 +1559,8 @@ output{color:#c63e61;font-weight:750}
       address.disabled = false;
       description.disabled = false;
       english.disabled = negative.disabled = posePick.disabled = poseClear.disabled = poseStrength.disabled = faceStrength.disabled = false;
+      clearInterval(elapsedTimer);elapsed.hidden=true;
+      for(const el of [outfitPick,outfitClear,outfitStrength,...outfitEdges])el.disabled=false;
     }
   });
 })();
